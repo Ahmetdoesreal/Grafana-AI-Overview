@@ -162,5 +162,5 @@ Talep etmediklerimiz: WebSocket (5), Superset (5). YouTube (1): demo videosu yü
 - [x] Eklenti klasörleri (kaynak kod, `plugin.json`, build script'leri): `sen0415-quota-panel/`, `sen0415-quota-datasource/`
 - [x] Adlarımızın göründüğü ekran görüntüsü: `teslim/`
 - [x] GitHub bağlantısı
-- [ ] 1–2 dakikalık demo videosu
+- [x] 1–2 dakikalık demo videosu: [teslim/demo-video.mp4](teslim/demo-video.mp4) (altyazılı, sessiz; anlatım metni [teslim/demo-senaryosu.md](teslim/demo-senaryosu.md))
 - [ ] **İki grup üyesi de** aynı dosyaları ayrı ayrı yükleyecek ve grup üyelerini belirtecek.
