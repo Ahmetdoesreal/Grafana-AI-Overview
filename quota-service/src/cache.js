@@ -6,12 +6,13 @@
  * requests share the one in-flight run. When Grafana stops asking, no new reads start.
  */
 export class ProviderCache {
-  constructor({ providers, store, now = () => new Date(), errorBackoffMs = 60000, onError = () => {} }) {
+  constructor({ providers, store, now = () => new Date(), errorBackoffMs = 60000, onError = () => {}, onRead = () => {} }) {
     this.providers = providers; // { name: { read: () => Promise<reading>, ttlMs } }
     this.store = store;
     this.now = now;
     this.errorBackoffMs = errorBackoffMs;
     this.onError = onError;
+    this.onRead = onRead; // (name, ms) after each successful CLI read
     this.state = new Map(); // name -> { reading, lastSuccessAt, lastAttemptAt, error, inflight }
   }
 
@@ -50,12 +51,14 @@ export class ProviderCache {
   async refresh(name, provider, entry) {
     const startedAt = this.now().toISOString();
     entry.lastAttemptAt = startedAt;
+    const t0 = Date.now();
     try {
       const reading = await provider.read();
       entry.reading = reading;
       entry.lastSuccessAt = startedAt;
       entry.error = null;
       this.store?.record(name, reading, startedAt);
+      this.onRead(name, Date.now() - t0);
     } catch (err) {
       entry.error = err.message;
       this.onError(name, err);
