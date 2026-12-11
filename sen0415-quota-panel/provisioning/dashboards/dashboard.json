@@ -9,7 +9,7 @@
       "id": 1,
       "type": "sen0415-quota-panel",
       "title": "AI kota durumu",
-      "gridPos": { "h": 13, "w": 24, "x": 0, "y": 0 },
+      "gridPos": { "h": 17, "w": 24, "x": 0, "y": 0 },
       "datasource": { "type": "sen0415-quota-datasource", "uid": "sen0415-quota" },
       "targets": [
         {
@@ -25,14 +25,16 @@
         "warningThreshold": 70,
         "criticalThreshold": 90,
         "showForecast": true,
-        "defaultAntigravityGroup": ""
+        "defaultAntigravityGroup": "",
+        "showAiAdvice": true,
+        "aiBackend": "codex"
       }
     },
     {
       "id": 2,
       "type": "timeseries",
       "title": "Kullanım geçmişi (panel açıkken alınan ölçümler)",
-      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 13 },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 17 },
       "datasource": { "type": "sen0415-quota-datasource", "uid": "sen0415-quota" },
       "targets": [
         {

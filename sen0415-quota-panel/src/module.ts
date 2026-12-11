@@ -41,4 +41,24 @@ export const plugin = new PanelPlugin<QuotaOptions>(QuotaPanel).setPanelOptions(
       description: 'Grup kimliği veya adı (ör. gemini-models). Boşsa ilk grup seçilir.',
       defaultValue: '',
     })
+    .addBooleanSwitch({
+      path: 'showAiAdvice',
+      name: 'AI yorumunu göster',
+      category: ['Yapay zekâ'],
+      defaultValue: true,
+    })
+    .addRadio({
+      path: 'aiBackend',
+      name: 'AI motoru',
+      description: 'Codex, izlenen Codex kotasından harcar; Ollama yerel modelle çalışır.',
+      category: ['Yapay zekâ'],
+      defaultValue: 'codex',
+      settings: {
+        options: [
+          { value: 'codex', label: 'Codex' },
+          { value: 'ollama', label: 'Ollama (yerel)' },
+        ],
+      },
+      showIf: (o) => o.showAiAdvice,
+    })
 );
