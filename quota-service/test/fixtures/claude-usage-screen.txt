@@ -1,0 +1,301 @@
+Current session
+
+  
+
+
+                                                  
+
+
+0%
+used  
+
+Resets 9:20am (Europe/Istanbul)  
+
+
+Current week (all models)  
+
+
+
+████████████████████████████                      
+
+
+56%
+used  
+
+Resets Dec 12, 9am (Europe/Istanbul)  
+
+
+What's contributing to your usage?  
+
+
+Approximate · sessions on this computer only  
+
+✽
+
+Scanning
+local
+sessions…  
+
+Refreshing usage…  
+
+
+Session  
+Estimated cost:
+
+$0.0000  
+
+Total duration (API):
+
+0s  
+
+Total duration (wall):
+
+2s  
+
+Total code changes:
+
+0
+lines
+added,
+0
+lines
+removed  
+
+Usage:
+
+0
+input,
+0
+output,
+0
+cache
+read,
+0
+cache
+write  
+
+
+←/→ to switch · Esc to close  
+
+
+
+  
+
+                                                    
+
+  
+
+  
+
+
+
+
+
+
+
+  
+
+  
+
+
+
+
+  
+
+✻
+
+
+
+  
+
+✶
+
+
+
+                              
+
+
+▍
+
+
+7  
+
+Current week (Fable)
+
+  
+
+
+█                                                 
+
+
+2%
+used  
+
+Resets Dec 12, 9am (Europe/Istanbul)  
+
+
+  
+
+What's contributing to your usage?  
+
+
+App
+oximate · s
+ssions on this computer only  
+
+✶
+ Scanning
+local
+sessions…  
+
+  
+
+Session
+
+  
+
+Es
+imated cost:
+       
+$0.0000        
+
+duration (API):
+
+s
+  
+
+Total duration (wall):
+
+2s
+  
+
+Total code changes:
+
+0
+lines
+added,
+0
+lines
+removed  
+
+Usage:
+                  0 input,
+0
+output,
+0
+cache
+read,
+0
+cache
+write  
+
+
+←/→ to switch · Esc to close
+
+
+
+
+  
+
+*
+
+
+
+  
+
+✢
+
+
+
+  
+
+·
+
+
+
+  
+
+Last 24h · shares overlap
+
+  
+82%  Start
+fresh
+when
+you
+switch
+tasks
+ · run /clear  
+
+31%  See what fills
+your context
+ · run /context  
+
+17%  Turn off ccd_turn
+when
+you
+don't
+need
+it  
+
+  
+MCP servers        
+
+% of usage
+
+  
+
+ccd_turn
+
+ 
+     
+17%
+
+
+  
+
+Claude Browser
+3%  
+
+
+  
+
+Session  
+Estimated cost:
+
+$0.0000  
+
+Total duration (API):
+
+0s  
+
+Total duration (wall):
+
+2s  
+
+Total code changes:
+
+0
+lines
+added,
+0
+lines
+removed  
+
+Usage:
+
+0
+input,
+0
+output,
+0
+cache
+read,
+0
+cache
+write  
+
+
+←/→ to switch · f to fix 1 of 3 · d to show day · w to show week · Esc to close
+
+
+

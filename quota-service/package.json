@@ -1,0 +1,14 @@
+{
+  "name": "quota-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local service that reads Claude, Codex and Antigravity quota from their CLIs for the Grafana AI quota monitor",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\""
+  }
+}
