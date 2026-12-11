@@ -1,0 +1,166 @@
+# Grafana AI Kota Monitörü
+
+**SEN0415 Advanced Web Programming · Final projesi · Fall 2026 · İstanbul Kültür Üniversitesi**
+
+**Grup:** Ahmet Deniz Sezgin, İrem Ayranpınar
+**Repo:** https://github.com/Ahmetdoesreal/Grafana-AI-Overview
+
+Claude, ChatGPT/Codex ve Google Antigravity hesaplarının **5 saatlik** ve **haftalık** kota kullanımını tek bir
+Grafana panosunda gösteren iki Grafana eklentisi ve bunları besleyen yerel bir servis. Panel, kotaların ne zaman
+biteceğini tahmin ediyor ve "Yorumla" butonuyla bir yapay zekâ modelinden (şimdilik Codex'in kendisinden) tavsiye alıyor.
+
+![AI Kota Monitörü panosu](teslim/ekran-goruntusu-kota-kartlari.jpg)
+
+## Ne yapıyor?
+
+- **Üç kart:** Claude, ChatGPT/Codex ve Antigravity. Her pencere için kullanım çubuğu, sıfırlanmaya kalan süre,
+  tükenme tahmini ve son başarılı güncelleme saati.
+- **Durumlar:** Hesap planında olmayan pencere **"Bu planda yok"**, okunamayan değer **"Veri alınamadı"**, son sorgusu
+  başarısız olan sağlayıcı **"güncel değil (… önce)"** olarak görünür; son başarılı ölçüm ekranda kalır.
+- **Antigravity grup seçici:** Kartta Gemini ve Claude/GPT gibi model grupları arasında geçiş yapılır. Grup listesi
+  `agy usage` çıktısından gelir.
+- **Tükenme tahmini:** Tek ölçümden bile hesaplanır. Pencerenin uzunluğu ve sıfırlanmaya kalan süre bilindiği için
+  pencerenin ne zamandır açık olduğu bulunur; *kullanılan % / geçen saat* ortalama hızı verir. Örnek: 5 saatlik pencerede
+  %66 kullanıldı, sıfırlanmaya 1 saat var → 4 saattir açık → saatte %16,5 → kalan %34 yaklaşık 2 saat yeter, kota bitmeden
+  sıfırlanır. Kaydedilen eski ölçümler varsa son dönem hızı da kullanılır.
+- **Yorumla (AI):** Panel, Grafana'dan aldığı veriden soruyu kendi kodunda hazırlar ve modele sorar. Varsayılan model
+  **Codex**: kota monitörü, tavsiyeyi izlediği kotalardan birine sorar ve bunu yaparken o kotadan biraz harcar.
+  Panel ayarından yerel bir **Ollama** modeline geçilebilir.
+- **Geçmiş:** Her ölçüm SQLite'a kaydedilir; panodaki ikinci panel kullanımın zaman serisini çizer.
+
+## Mimari
+
+```
+ Grafana (Docker, :3000)                          Bilgisayar (127.0.0.1)
+┌───────────────────────────────┐   fetch     ┌──────────────────────────────────────────┐
+│ sen0415-quota-panel (kartlar) │──(Yorumla)─▶│ quota-service (:8787, Node)               │
+│            ▲                  │             │  ├─ claude: Claude Code /usage (PTY)       │
+│            │ DataFrame        │             │  ├─ codex: codex app-server rateLimits     │
+│ sen0415-quota-datasource      │──REST/CORS─▶│  ├─ antigravity: agy usage --json          │
+└───────────────────────────────┘             │  ├─ SQLite (ölçüm geçmişi) + tahmin        │
+                                              │  └─ AI: codex exec / Ollama                │
+                                              └──────────────────────────────────────────┘
+```
+
+| Klasör | İçerik |
+|---|---|
+| [`sen0415-quota-panel/`](sen0415-quota-panel/) | Panel eklentisi: kartlar, seçenekler, AI yorum kutusu, hazır pano (`provisioning/`) |
+| [`sen0415-quota-datasource/`](sen0415-quota-datasource/) | Data source eklentisi: servisi okuyup tablo / zaman serisine çevirir |
+| [`quota-service/`](quota-service/) | CLI'ları çalıştıran yerel servis ([ayrıntılı README](quota-service/README.md)) |
+| [`teslim/`](teslim/) | Ekran görüntüleri |
+
+**Neden tarayıcıdan doğrudan erişim?** Grafana Docker içinde çalışıyor; servis ise kullanıcının hesaplarıyla CLI
+çalıştırdığı için yalnızca bilgisayarın `127.0.0.1` adresini dinliyor. Grafana'nın veri proxy'si container içinden bu
+adrese ulaşamaz. Bu yüzden data source servisi tarayıcıdan çağırır, servis de CORS ile yalnızca Grafana adresine izin verir.
+
+**Yenileme nasıl çalışıyor?** Serviste zamanlayıcı yok. Pano dakikada bir sorar; servis bir sağlayıcının CLI'ını yalnızca
+o sağlayıcının kendi aralığı dolduysa çalıştırır (Claude 15 dk, Codex 5 dk, Antigravity 10 dk). Aynı anda gelen istekler tek
+çalıştırmayı paylaşır. **Pano kapanınca istek gelmez, yeni sorgu da başlamaz.**
+
+## Gereksinimler
+
+- Linux (Ubuntu 22.04'te denendi), Docker, Node.js ≥ 22.5, Python 3
+- Giriş yapılmış CLI'lar:
+  - **Claude Code** (`claude auth login`, abonelik hesabı ile)
+  - **Codex CLI** (`codex login`, ChatGPT hesabı ile)
+  - **Antigravity CLI** `agy` **≥ 1.5.22** (`agy usage` bu sürümle geldi)
+- İsteğe bağlı: [Ollama](https://ollama.com) ve bir model (varsayılan `qwen2.5:3b`)
+
+Kota okumak model kotası harcamaz (`/usage`, `rateLimits/read` ve `agy usage` sıfır token kullanır). Yalnızca "Yorumla"
+butonu, Codex seçiliyse Codex kotasından harcar.
+
+## Kurulum ve çalıştırma
+
+```bash
+git clone https://github.com/Ahmetdoesreal/Grafana-AI-Overview.git
+cd Grafana-AI-Overview
+```
+
+**1. Yerel servisi başlat** (bağımlılığı yok, `npm install` gerekmez):
+
+```bash
+cd quota-service
+npm start            # http://127.0.0.1:8787
+```
+
+Kontrol: `curl http://127.0.0.1:8787/api/usage` üç sağlayıcının verisini döndürmeli (ilk istek ~6 sn sürer).
+
+**2. İki eklentiyi derle** (yeni bir terminalde, repo kökünden):
+
+```bash
+cd sen0415-quota-datasource && npm install && npm run build && cd ..
+cd sen0415-quota-panel && npm install && npm run build
+```
+
+**3. Grafana'yı başlat** (`sen0415-quota-panel` klasöründe; iki eklentiyi de yükler):
+
+```bash
+docker compose up -d --build
+```
+
+**4. Panoyu aç:** http://localhost:3000/d/ai-kota-monitoru
+
+Data source ve pano otomatik olarak kurulur (provisioning). Data source ayarlarındaki **Save & test** butonu servisin
+çalıştığını doğrular.
+
+Geliştirme sırasında `npm run dev` kodu izleyip yeniden derler. `plugin.json` değişirse Grafana'yı
+`docker compose restart` ile yeniden başlatmak gerekir.
+
+### Ayarlar
+
+| Nerede | Ayar |
+|---|---|
+| Panel seçenekleri | Kullanılan / kalan gösterimi, uyarı ve kritik eşikleri, tahmini göster, varsayılan Antigravity grubu, AI yorumunu göster, AI motoru (Codex / Ollama) |
+| Data source sorgusu | Veri türü (güncel kota tablosu / geçmiş zaman serisi), sağlayıcı, grup (`$degisken` alabilir) |
+| Data source değişken sorgusu | `providers`, `groups(antigravity)` |
+| Servis ortam değişkenleri | Port, yenileme aralıkları, `AI_BACKEND`, `OLLAMA_URL`, `OLLAMA_MODEL` ([liste](quota-service/README.md#configuration-environment-variables)) |
+
+## Testler
+
+```bash
+cd quota-service && npm test                 # 23 test: ayrıştırıcılar, tahmin, önbellek, HTTP, AI ucu
+cd sen0415-quota-panel && npm run test:ci    # 9 test: veri modeli, AI sorusu
+cd sen0415-quota-datasource && npm run test:ci  # 6 test: DataFrame dönüşümleri
+```
+
+Ayrıştırıcı testleri, gerçek CLI çıktılarından alınmış örneklerle çalışır (`quota-service/test/fixtures/`).
+Her iki eklentide `npm run typecheck` ve `npm run lint` temiz geçer. Playwright e2e testleri (`tests/`) yazıldı ancak
+çalıştırılmadı (Chromium ve çalışan servis gerektirir: `npx playwright install chromium && npm run e2e`).
+
+## Bonus olarak talep ettiklerimiz
+
+Ödevdeki "Bonus Point Guide" tablosuna göre:
+
+| Kategori | Ne yaptık |
+|---|---|
+| **Datasource add (5)** | Sıfırdan yazılmış `sen0415-quota-datasource` eklentisi |
+| **Datasource ops** | REST API'den okuma; sorgu editöründe 3 parametre (veri türü, sağlayıcı, grup); tablo ve zaman serisine dönüştürme; erişilemeyen servis için anlaşılır hata ve Save & test sağlık kontrolü; dashboard değişkeni sorguları |
+| **Datasource usage (1)** | Panel, Grafana sorgusundan gelen gerçek veriyi çiziyor |
+| **Panel ops** | 7 panel seçeneği; etkileşim (grup seçici, hız bilgisi veren ipucu, Yorumla butonu); duyarlı ızgara düzeni; canlı geri sayım; durum ayrımları |
+| **Additional panel (1)** | Aynı data source ile çizilen kullanım geçmişi paneli |
+| **AI** | Panel JS kodunda Grafana verisinden soru hazırlanıyor, model tavsiye veriyor. Codex kendi kotasını harcayarak kotaları yorumluyor; tahmin ise açıklanabilir bir formülle hesaplanıyor, model yalnızca yorumluyor. Ollama ile yerel model seçeneği var. |
+| **GitHub (1)** | https://github.com/Ahmetdoesreal/Grafana-AI-Overview |
+| **Documentation (1)** | Bu README ve [servis README'si](quota-service/README.md) |
+| **Test (1)** | 38 birim testi (servis, panel, data source) |
+| **Good code** | Bağımlılıksız servis; ayrıştırma, tahmin ve dönüşümler test edilebilir saf fonksiyonlar |
+
+Talep etmediklerimiz: WebSocket (5), Superset (5). YouTube (1): demo videosu yüklenirse bağlantısı buraya eklenecek.
+
+## Bilinen sınırlamalar
+
+- **Claude okuması ekran metnine dayanıyor.** Claude Code'un `/usage` için etkileşimsiz bir komutu yok; servis onu sanal
+  terminalde açıp ekranı ayrıştırıyor. Claude Code arayüzü değişirse bozulabilir; o durumda yalnızca Claude kartı
+  "Veri alınamadı" gösterir.
+- **Antigravity hesabımızda yalnızca Gemini grubu dönüyor.** Seçici, `agy usage` hangi grupları verirse onları listeler.
+- **Eklentiler imzasız.** `docker-compose.yaml` iki eklentiye `GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS` ile izin veriyor.
+- **Küçük yerel model zayıf.** `qwen2.5:3b` ile denemede yanıt 41 sn sürdü ve tarihleri yanlış yazdı; Codex aynı soruya
+  ~5 sn'de doğru yanıt verdi.
+- **Geçmiş seyrek.** Ölçümler yalnızca pano açıkken alınır.
+
+## Teslim (CATS)
+
+- [x] Eklenti klasörleri (kaynak kod, `plugin.json`, build script'leri): `sen0415-quota-panel/`, `sen0415-quota-datasource/`
+- [x] Adlarımızın göründüğü ekran görüntüsü: `teslim/`
+- [x] GitHub bağlantısı
+- [ ] 1–2 dakikalık demo videosu
+- [ ] **İki grup üyesi de** aynı dosyaları ayrı ayrı yükleyecek ve grup üyelerini belirtecek.
