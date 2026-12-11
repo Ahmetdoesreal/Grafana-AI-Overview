@@ -31,6 +31,15 @@ test('forecast: a recent burst predicts exhaustion before reset', () => {
   assert.ok(Date.parse(f.exhaustsAt) < Date.parse('2026-12-11T06:00:00Z'));
 });
 
+test('forecast: a 1% step half an hour apart on a weekly window is not treated as the pace', () => {
+  // Real case: Claude weekly 56% → 57% within 30 min; the recent rate would be 2%/h and predict exhaustion.
+  const now = new Date('2026-12-11T05:00:00Z');
+  const previous = [{ usedPercent: 56, fetchedAt: '2026-12-11T04:30:00Z' }];
+  const f = forecastWindow({ usedPercent: 57, windowMinutes: 10080, resetsAt: '2026-12-12T06:00:00Z', availability: 'ok' }, previous, now);
+  assert.equal(f.basis, 'average');
+  assert.equal(f.willExhaustBeforeReset, false);
+});
+
 test('forecast: unavailable window has no forecast', () => {
   assert.equal(forecastWindow({ id: 'weekly', availability: 'not_in_plan' }), null);
 });

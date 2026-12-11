@@ -5,11 +5,13 @@ const HOUR = 3600 * 1000;
  *
  * averageRate: the window started (windowMinutes − time to reset) ago, so used% / elapsed hours
  *   is the average pace since it opened. Works from a single reading.
- * recentRate: change since the oldest stored reading of the same window instance within
- *   `recentHours`; reflects the current pace when usage was bursty.
+ * recentRate: change since the oldest stored reading of the same window instance in the last
+ *   fifth of the window (1 h for 5 h, ~1.4 days for a week); reflects the current pace when usage
+ *   was bursty. Providers report whole percents, so a gap shorter than a twentieth of the window
+ *   (15 min / ~8 h) is ignored: one 1% step over 30 minutes would otherwise read as 2%/h on a weekly window.
  * The projection uses the recent rate when there is one, else the average.
  */
-export function forecastWindow(window, previous = [], now = new Date(), recentHours = 1) {
+export function forecastWindow(window, previous = [], now = new Date()) {
   if (window.availability !== 'ok' || !window.resetsAt || !window.windowMinutes) {
     return null;
   }
@@ -23,12 +25,13 @@ export function forecastWindow(window, previous = [], now = new Date(), recentHo
   const averageRate = elapsedMs > 0 ? used / (elapsedMs / HOUR) : null;
 
   let recentRate = null;
-  const cutoff = nowMs - recentHours * HOUR;
+  const windowMs = window.windowMinutes * 60000;
+  const cutoff = nowMs - windowMs / 5;
   const base = previous.find((p) => Date.parse(p.fetchedAt) >= cutoff && Date.parse(p.fetchedAt) < nowMs);
   if (base) {
-    const dtHours = (nowMs - Date.parse(base.fetchedAt)) / HOUR;
-    // Ignore gaps too short to be meaningful (< 2 minutes).
-    if (dtHours >= 1 / 30) {
+    const dtMs = nowMs - Date.parse(base.fetchedAt);
+    const dtHours = dtMs / HOUR;
+    if (dtMs >= windowMs / 20) {
       recentRate = Math.max(0, (used - base.usedPercent) / dtHours);
     }
   }
