@@ -11,6 +11,7 @@ import { Advisor, askCodex, askOllama } from './ai.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const minutes = (envName, fallback) => (Number(process.env[envName]) || fallback) * 60000;
+const clock = () => new Date().toLocaleTimeString('tr-TR');
 
 /** Add a burn-rate forecast to every window of a provider snapshot. */
 export function withForecasts(snapshot, store) {
@@ -158,7 +159,9 @@ function main() {
       codex: { read: () => readCodex(), ttlMs: minutes('CODEX_REFRESH_MIN', 5) },
       antigravity: { read: () => readAntigravity(), ttlMs: minutes('ANTIGRAVITY_REFRESH_MIN', 10) },
     },
-    onError: (name, err) => console.error(`[${new Date().toISOString()}] ${name}: ${err.message}`),
+    // One line per CLI run, so it is visible that reads stop when no dashboard is open.
+    onRead: (name, ms) => console.log(`[${clock()}] ${name}: kota okundu (${(ms / 1000).toFixed(1)} sn)`),
+    onError: (name, err) => console.error(`[${clock()}] ${name}: okuma başarısız: ${err.message}`),
   });
 
   const ollama = {
