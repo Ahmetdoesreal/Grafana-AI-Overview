@@ -1,0 +1,55 @@
+# quota-service
+
+Local HTTP service for the Grafana AI quota monitor. It reads the 5-hour and weekly quota of
+Claude, ChatGPT/Codex and Google Antigravity from their own CLIs, keeps every reading in SQLite
+and adds a burn-rate forecast. No npm dependencies (Node ≥ 22.5, Python 3 for the Claude reader).
+
+```bash
+npm start   # http://127.0.0.1:8787
+npm test
+```
+
+## Sources
+
+| Provider | Command | Default interval |
+|---|---|---|
+| Claude | Claude Code `/usage` screen, read in a pseudo-terminal (`src/providers/claude_usage_pty.py`) | 15 min |
+| Codex | `codex app-server` → JSON-RPC `account/rateLimits/read` | 5 min |
+| Antigravity | `agy usage --json` (agy ≥ 1.5.22) | 10 min |
+
+Reading quota uses no model tokens. Each CLI must be logged in (`claude auth login`, `codex login`, `agy`).
+
+## How refreshing works
+
+Nothing runs on a timer. A provider's CLI runs only when a request comes in and its last attempt
+is older than its interval; parallel requests share one run. So the service only reads quota
+while a Grafana panel is asking for it, and each provider keeps its own interval.
+After a failure the last good reading is kept (`status: "stale"`) and the CLI is retried after 1 minute.
+
+## API
+
+- `GET /api/health`
+- `GET /api/usage[?provider=claude,codex,antigravity]` — per provider: `status` (`ok`, `stale`, `error`),
+  `lastSuccessAt`, `groups[].windows[]` with `usedPercent`, `resetsAt`, `availability`
+  (`ok`, `not_in_plan`, `unknown`) and `forecast`.
+- `GET /api/history?hours=24[&provider=...]` — stored readings.
+
+### Forecast
+
+From one reading: the window opened `windowMinutes − time to reset` ago, so
+`averageRatePerHour = usedPercent / elapsed hours`. With an earlier reading of the same window in the
+last hour, `recentRatePerHour` uses the change between them. The projection uses the recent rate when
+there is one and reports `willExhaustBeforeReset` and `exhaustsAt`.
+
+## Configuration (environment variables)
+
+| Variable | Default |
+|---|---|
+| `QUOTA_PORT` | `8787` (always bound to 127.0.0.1) |
+| `QUOTA_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` (CORS) |
+| `QUOTA_DB` | `data/quota.sqlite` |
+| `CLAUDE_REFRESH_MIN`, `CODEX_REFRESH_MIN`, `ANTIGRAVITY_REFRESH_MIN` | `15`, `5`, `10` |
+| `CLAUDE_USAGE_CWD` | repository root (a folder Claude Code already trusts) |
+
+The Claude reader parses screen text, so a change to Claude Code's `/usage` layout can break it;
+the provider then shows `status: "error"` and the other two keep working.

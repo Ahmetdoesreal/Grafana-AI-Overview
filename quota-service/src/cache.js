@@ -1,0 +1,79 @@
+/**
+ * Per-provider cache with its own refresh interval.
+ *
+ * Nothing runs on a timer: a provider's CLI runs only when a request arrives and its last
+ * attempt is older than its interval (or its error back-off after a failure). Concurrent
+ * requests share the one in-flight run. When Grafana stops asking, no new reads start.
+ */
+export class ProviderCache {
+  constructor({ providers, store, now = () => new Date(), errorBackoffMs = 60000, onError = () => {} }) {
+    this.providers = providers; // { name: { read: () => Promise<reading>, ttlMs } }
+    this.store = store;
+    this.now = now;
+    this.errorBackoffMs = errorBackoffMs;
+    this.onError = onError;
+    this.state = new Map(); // name -> { reading, lastSuccessAt, lastAttemptAt, error, inflight }
+  }
+
+  names() {
+    return Object.keys(this.providers);
+  }
+
+  /** Current entry for a provider, refreshing first if it is due. */
+  async get(name) {
+    const provider = this.providers[name];
+    if (!provider) {
+      throw new Error(`Unknown provider: ${name}`);
+    }
+    const entry = this.state.get(name) ?? {};
+    this.state.set(name, entry);
+
+    if (entry.inflight) {
+      await entry.inflight;
+    } else if (this.isDue(entry, provider)) {
+      entry.inflight = this.refresh(name, provider, entry).finally(() => {
+        entry.inflight = null;
+      });
+      await entry.inflight;
+    }
+    return this.snapshot(name);
+  }
+
+  isDue(entry, provider) {
+    if (!entry.lastAttemptAt) {
+      return true;
+    }
+    const age = this.now().getTime() - Date.parse(entry.lastAttemptAt);
+    return age >= (entry.error ? Math.min(this.errorBackoffMs, provider.ttlMs) : provider.ttlMs);
+  }
+
+  async refresh(name, provider, entry) {
+    const startedAt = this.now().toISOString();
+    entry.lastAttemptAt = startedAt;
+    try {
+      const reading = await provider.read();
+      entry.reading = reading;
+      entry.lastSuccessAt = startedAt;
+      entry.error = null;
+      this.store?.record(name, reading, startedAt);
+    } catch (err) {
+      entry.error = err.message;
+      this.onError(name, err);
+    }
+  }
+
+  snapshot(name) {
+    const entry = this.state.get(name) ?? {};
+    const status = entry.error ? (entry.reading ? 'stale' : 'error') : entry.reading ? 'ok' : 'pending';
+    return {
+      provider: name,
+      status,
+      error: entry.error ?? null,
+      lastAttemptAt: entry.lastAttemptAt ?? null,
+      lastSuccessAt: entry.lastSuccessAt ?? null,
+      refreshIntervalSeconds: this.providers[name].ttlMs / 1000,
+      plan: entry.reading?.plan ?? null,
+      groups: entry.reading?.groups ?? [],
+    };
+  }
+}
