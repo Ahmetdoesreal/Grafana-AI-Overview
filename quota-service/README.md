@@ -33,13 +33,27 @@ After a failure the last good reading is kept (`status: "stale"`) and the CLI is
   `lastSuccessAt`, `groups[].windows[]` with `usedPercent`, `resetsAt`, `availability`
   (`ok`, `not_in_plan`, `unknown`) and `forecast`.
 - `GET /api/history?hours=24[&provider=...]` — stored readings.
+- `POST /api/ai/advise` `{"prompt": "...", "backend": "codex" | "ollama"}` — AI comment on the quota
+  (see below). Only from an allowed Origin (or no Origin), JSON body only.
 
 ### Forecast
 
 From one reading: the window opened `windowMinutes − time to reset` ago, so
 `averageRatePerHour = usedPercent / elapsed hours`. With an earlier reading of the same window in the
-last hour, `recentRatePerHour` uses the change between them. The projection uses the recent rate when
+last fifth of the window (at least a twentieth of the window apart, since providers report whole percents),
+`recentRatePerHour` uses the change between them. The projection uses the recent rate when
 there is one and reports `willExhaustBeforeReset` and `exhaustsAt`.
+
+### AI advice
+
+The Grafana panel writes the question itself from the data it received (used %, time to reset, pace,
+forecast) and posts it here; the service adds the instructions and asks:
+
+- **codex** (default): `codex exec` in a read-only sandbox, in an empty temporary folder, nothing saved
+  (`--ephemeral`). It spends a little of the Codex quota the panel is showing.
+- **ollama**: a local model through Ollama's `/api/generate`; spends no quota.
+
+Identical questions within 2 minutes are answered from a cache, and each backend answers one question at a time.
 
 ## Configuration (environment variables)
 
@@ -50,6 +64,8 @@ there is one and reports `willExhaustBeforeReset` and `exhaustsAt`.
 | `QUOTA_DB` | `data/quota.sqlite` |
 | `CLAUDE_REFRESH_MIN`, `CODEX_REFRESH_MIN`, `ANTIGRAVITY_REFRESH_MIN` | `15`, `5`, `10` |
 | `CLAUDE_USAGE_CWD` | repository root (a folder Claude Code already trusts) |
+| `AI_BACKEND` | `codex` (used when the request names no backend) |
+| `OLLAMA_URL`, `OLLAMA_MODEL` | `http://127.0.0.1:11434`, `qwen2.5:3b` |
 
 The Claude reader parses screen text, so a change to Claude Code's `/usage` layout can break it;
 the provider then shows `status: "error"` and the other two keep working.

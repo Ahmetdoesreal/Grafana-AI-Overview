@@ -7,6 +7,7 @@ import { forecastWindow } from './forecast.js';
 import { readClaude } from './providers/claude.js';
 import { readCodex } from './providers/codex.js';
 import { readAntigravity } from './providers/antigravity.js';
+import { Advisor, askCodex, askOllama } from './ai.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const minutes = (envName, fallback) => (Number(process.env[envName]) || fallback) * 60000;
@@ -29,7 +30,31 @@ export function withForecasts(snapshot, store) {
   };
 }
 
-export function createApp({ cache, store, allowedOrigins }) {
+function readJsonBody(req, limit = 16 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(Object.assign(new Error('Request body too large'), { status: 413 }));
+        req.destroy();
+      } else {
+        chunks.push(c);
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch {
+        reject(Object.assign(new Error('Body is not valid JSON'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+export function createApp({ cache, store, allowedOrigins, advisor }) {
   const send = (req, res, status, body) => {
     const origin = req.headers.origin;
     const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -48,17 +73,47 @@ export function createApp({ cache, store, allowedOrigins }) {
         const origin = req.headers.origin;
         res.writeHead(204, {
           ...(origin && allowedOrigins.includes(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
-          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type',
         });
         return res.end();
       }
+
+      if (url.pathname === '/api/ai/advise') {
+        if (req.method !== 'POST') {
+          return send(req, res, 405, { error: 'Use POST' });
+        }
+        if (!advisor) {
+          return send(req, res, 404, { error: 'AI advice is not configured' });
+        }
+        // Each answer spends real quota: only the Grafana page (or a local tool without an Origin)
+        // may ask, and only with a JSON body, which browsers must preflight.
+        const origin = req.headers.origin;
+        if (origin && !allowedOrigins.includes(origin)) {
+          return send(req, res, 403, { error: 'Origin not allowed' });
+        }
+        if (!(req.headers['content-type'] ?? '').startsWith('application/json')) {
+          return send(req, res, 415, { error: 'Content-Type must be application/json' });
+        }
+        try {
+          const body = await readJsonBody(req);
+          const result = await advisor.advise(body.prompt, body.backend || undefined);
+          return send(req, res, 200, result);
+        } catch (err) {
+          return send(req, res, err.status ?? 502, { error: err.message });
+        }
+      }
+
       if (req.method !== 'GET') {
         return send(req, res, 405, { error: 'Method not allowed' });
       }
 
       if (url.pathname === '/api/health') {
-        return send(req, res, 200, { status: 'ok', providers: cache.names() });
+        return send(req, res, 200, {
+          status: 'ok',
+          providers: cache.names(),
+          ai: advisor ? { backends: advisor.names(), default: advisor.defaultBackend } : null,
+        });
       }
 
       if (url.pathname === '/api/usage') {
@@ -106,8 +161,20 @@ function main() {
     onError: (name, err) => console.error(`[${new Date().toISOString()}] ${name}: ${err.message}`),
   });
 
+  const ollama = {
+    url: process.env.OLLAMA_URL || 'http://127.0.0.1:11434',
+    model: process.env.OLLAMA_MODEL || 'qwen2.5:3b',
+  };
+  const advisor = new Advisor({
+    defaultBackend: process.env.AI_BACKEND || 'codex',
+    backends: {
+      codex: (prompt) => askCodex(prompt),
+      ollama: (prompt) => askOllama(prompt, ollama),
+    },
+  });
+
   // Bind to loopback only: the service runs local CLIs with the user's accounts.
-  createApp({ cache, store, allowedOrigins }).listen(port, '127.0.0.1', () => {
+  createApp({ cache, store, allowedOrigins, advisor }).listen(port, '127.0.0.1', () => {
     console.log(`quota-service listening on http://127.0.0.1:${port}`);
   });
 }

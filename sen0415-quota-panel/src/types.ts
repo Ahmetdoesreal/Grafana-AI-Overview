@@ -1,3 +1,5 @@
+import { AiBackend } from './ai';
+
 export type DisplayMode = 'used' | 'remaining';
 
 export interface QuotaOptions {
@@ -10,4 +12,8 @@ export interface QuotaOptions {
   showForecast: boolean;
   /** Antigravity group selected when the panel opens (id or name); empty = first group. */
   defaultAntigravityGroup: string;
+  /** Show the "Yorumla" AI advice box. */
+  showAiAdvice: boolean;
+  /** Which model answers: Codex (spends Codex quota) or a local Ollama model. */
+  aiBackend: AiBackend;
 }
