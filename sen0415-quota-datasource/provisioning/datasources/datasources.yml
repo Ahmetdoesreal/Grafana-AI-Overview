@@ -1,0 +1,12 @@
+apiVersion: 1
+
+datasources:
+  - name: 'AI Kota Servisi'
+    uid: 'sen0415-quota'
+    type: 'sen0415-quota-datasource'
+    isDefault: false
+    orgId: 1
+    version: 1
+    editable: true
+    jsonData:
+      serviceUrl: 'http://127.0.0.1:8787'
