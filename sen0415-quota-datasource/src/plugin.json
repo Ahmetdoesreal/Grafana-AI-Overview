@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "datasource",
+  "name": "AI Kota Servisi",
+  "id": "sen0415-quota-datasource",
+  "metrics": true,
+  "info": {
+    "description": "Claude, ChatGPT/Codex ve Antigravity kotalarını yerel quota-service üzerinden okur (SEN0415 final projesi)",
+    "author": {
+      "name": "Ahmet Deniz Sezgin, İrem Ayranpınar"
+    },
+    "keywords": ["datasource"],
+    "logos": {
+      "small": "img/logo.svg",
+      "large": "img/logo.svg"
+    },
+    "links": [],
+    "screenshots": [],
+    "version": "%VERSION%",
+    "updated": "%TODAY%"
+  },
+  "dependencies": {
+    "grafanaDependency": ">=12.3.0",
+    "plugins": []
+  }
+}

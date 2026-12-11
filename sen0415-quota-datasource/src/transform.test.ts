@@ -1,0 +1,116 @@
+import { FieldType } from '@grafana/data';
+import { groupMatches, historyToFrames, snapshotsToFrame } from './transform';
+import { HistoryReading, ProviderSnapshot } from './types';
+
+const agy: ProviderSnapshot = {
+  provider: 'antigravity',
+  status: 'ok',
+  error: null,
+  lastAttemptAt: '2026-12-11T05:00:00.000Z',
+  lastSuccessAt: '2026-12-11T05:00:00.000Z',
+  refreshIntervalSeconds: 600,
+  plan: null,
+  groups: [
+    {
+      id: 'gemini-models',
+      name: 'Gemini Models',
+      windows: [
+        {
+          id: 'weekly',
+          usedPercent: 31.4,
+          windowMinutes: 10080,
+          resetsAt: '2026-12-13T00:51:46Z',
+          availability: 'ok',
+          forecast: {
+            elapsedHours: 120,
+            hoursToReset: 48,
+            averageRatePerHour: 0.3,
+            recentRatePerHour: null,
+            basis: 'average',
+            exhaustsAt: null,
+            willExhaustBeforeReset: false,
+          },
+        },
+      ],
+    },
+    { id: 'claude-gpt', name: 'Claude/GPT', windows: [{ id: '5h', availability: 'not_in_plan' }] },
+  ],
+};
+
+const claudeDown: ProviderSnapshot = {
+  provider: 'claude',
+  status: 'error',
+  error: 'Claude Code is not logged in',
+  lastAttemptAt: '2026-12-11T05:00:00.000Z',
+  lastSuccessAt: null,
+  refreshIntervalSeconds: 900,
+  plan: null,
+  groups: [],
+};
+
+const field = (frame: ReturnType<typeof snapshotsToFrame>, name: string) => frame.fields.find((f) => f.name === name)!;
+
+describe('groupMatches', () => {
+  it('keeps everything for an empty or "all" filter', () => {
+    expect(groupMatches({ id: 'a', name: 'A' }, '')).toBe(true);
+    expect(groupMatches({ id: 'a', name: 'A' }, '$__all')).toBe(true);
+  });
+  it('matches by id or name, case-insensitively', () => {
+    expect(groupMatches({ id: 'gemini-models', name: 'Gemini Models' }, 'GEMINI-MODELS')).toBe(true);
+    expect(groupMatches({ id: 'gemini-models', name: 'Gemini Models' }, 'gemini models')).toBe(true);
+    expect(groupMatches({ id: 'gemini-models', name: 'Gemini Models' }, 'claude-gpt')).toBe(false);
+  });
+});
+
+describe('snapshotsToFrame', () => {
+  it('makes one row per window with typed fields', () => {
+    const frame = snapshotsToFrame('A', [agy]);
+    expect(frame.length).toBe(2);
+    expect(field(frame, 'usedPercent').values).toEqual([31.4, null]);
+    expect(field(frame, 'usedPercent').config.unit).toBe('percent');
+    expect(field(frame, 'resetsAt').type).toBe(FieldType.time);
+    expect(field(frame, 'resetsAt').values[0]).toBe(Date.parse('2026-12-13T00:51:46Z'));
+    expect(field(frame, 'availability').values).toEqual(['ok', 'not_in_plan']);
+    expect(field(frame, 'averageRatePerHour').values[0]).toBe(0.3);
+  });
+
+  it('filters groups', () => {
+    const frame = snapshotsToFrame('A', [agy], 'claude-gpt');
+    expect(field(frame, 'group').values).toEqual(['Claude/GPT']);
+  });
+
+  it('keeps a provider without data as a status row', () => {
+    const frame = snapshotsToFrame('A', [claudeDown]);
+    expect(frame.length).toBe(1);
+    expect(field(frame, 'status').values).toEqual(['error']);
+    expect(field(frame, 'error').values).toEqual(['Claude Code is not logged in']);
+    expect(field(frame, 'window').values).toEqual([null]);
+  });
+});
+
+describe('historyToFrames', () => {
+  const r = (fetchedAt: string, usedPercent: number, windowId = '5h'): HistoryReading => ({
+    provider: 'codex',
+    groupId: 'codex',
+    windowId,
+    usedPercent,
+    windowMinutes: 300,
+    resetsAt: null,
+    fetchedAt,
+  });
+
+  it('splits readings into series and keeps the time range', () => {
+    const from = Date.parse('2026-12-11T04:00:00Z');
+    const to = Date.parse('2026-12-11T06:00:00Z');
+    const frames = historyToFrames(
+      'A',
+      [r('2026-12-11T03:00:00Z', 1), r('2026-12-11T04:30:00Z', 10), r('2026-12-11T05:00:00Z', 20), r('2026-12-11T05:00:00Z', 50, 'weekly')],
+      from,
+      to
+    );
+    expect(frames).toHaveLength(2);
+    const fiveHour = frames.find((f) => f.name === 'codex codex 5h')!;
+    expect(fiveHour.fields[1].values).toEqual([10, 20]);
+    expect(fiveHour.fields[1].labels).toEqual({ provider: 'codex', group: 'codex', window: '5h' });
+  });
+});
