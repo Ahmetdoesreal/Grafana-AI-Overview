@@ -1,40 +1,44 @@
 import { PanelPlugin } from '@grafana/data';
-import { SimpleOptions } from './types';
-import { SimplePanel } from './components/SimplePanel';
+import { QuotaOptions } from './types';
+import { QuotaPanel } from './components/QuotaPanel';
 
-export const plugin = new PanelPlugin<SimpleOptions>(SimplePanel).setPanelOptions((builder) => {
-  return builder
-    .addTextInput({
-      path: 'text',
-      name: 'Simple text option',
-      description: 'Description of panel option',
-      defaultValue: 'Default value of text input option',
-    })
-    .addBooleanSwitch({
-      path: 'showSeriesCount',
-      name: 'Show series counter',
-      defaultValue: false,
-    })
+export const plugin = new PanelPlugin<QuotaOptions>(QuotaPanel).setPanelOptions((builder) =>
+  builder
     .addRadio({
-      path: 'seriesCountSize',
-      defaultValue: 'sm',
-      name: 'Series counter size',
+      path: 'displayMode',
+      name: 'Gösterim',
+      description: 'Çubuklarda kullanılan ya da kalan yüzde',
+      defaultValue: 'used',
       settings: {
         options: [
-          {
-            value: 'sm',
-            label: 'Small',
-          },
-          {
-            value: 'md',
-            label: 'Medium',
-          },
-          {
-            value: 'lg',
-            label: 'Large',
-          },
+          { value: 'used', label: 'Kullanılan' },
+          { value: 'remaining', label: 'Kalan' },
         ],
       },
-      showIf: (config) => config.showSeriesCount,
-    });
-});
+    })
+    .addSliderInput({
+      path: 'warningThreshold',
+      name: 'Uyarı eşiği (%)',
+      description: 'Kullanım bu değeri geçince çubuk turuncu olur',
+      defaultValue: 70,
+      settings: { min: 0, max: 100, step: 5 },
+    })
+    .addSliderInput({
+      path: 'criticalThreshold',
+      name: 'Kritik eşik (%)',
+      description: 'Kullanım bu değeri geçince çubuk kırmızı olur',
+      defaultValue: 90,
+      settings: { min: 0, max: 100, step: 5 },
+    })
+    .addBooleanSwitch({
+      path: 'showForecast',
+      name: 'Tükenme tahminini göster',
+      defaultValue: true,
+    })
+    .addTextInput({
+      path: 'defaultAntigravityGroup',
+      name: 'Varsayılan Antigravity grubu',
+      description: 'Grup kimliği veya adı (ör. gemini-models). Boşsa ilk grup seçilir.',
+      defaultValue: '',
+    })
+);
