@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "panel",
+  "name": "Quota",
+  "id": "sen0415-quota-panel",
+  "info": {
+    "keywords": ["panel"],
+    "description": "Claude, ChatGPT/Codex ve Antigravity kota monitörü (SEN0415 final projesi)",
+    "author": {
+      "name": "Ahmet Deniz Sezgin, İrem Ayranpınar"
+    },
+    "logos": {
+      "small": "img/logo.svg",
+      "large": "img/logo.svg"
+    },
+    "links": [],
+    "screenshots": [],
+    "version": "%VERSION%",
+    "updated": "%TODAY%"
+  },
+  "dependencies": {
+    "grafanaDependency": ">=12.3.0",
+    "plugins": []
+  }
+}
