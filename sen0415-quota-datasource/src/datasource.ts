@@ -76,7 +76,7 @@ export class DataSource extends DataSourceApi<QuotaQuery, QuotaDataSourceOptions
           let frames: DataFrame[] = [];
           const read = async () => {
             const body = await this.getJson<HistoryResponse>(`/api/history?hours=${hours}${filter}`, signal);
-            frames = historyToFrames(target.refId, body.readings, from, to, group);
+            frames = historyToFrames(target.refId, body.readings, from, to, group, q.historyMetric);
           };
           return { refId: target.refId, reads: [read], data: () => frames };
         }

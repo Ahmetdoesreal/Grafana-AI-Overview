@@ -14,6 +14,7 @@ const agy: ProviderSnapshot = {
     {
       id: 'gemini-models',
       name: 'Gemini Models',
+      description: 'Models within this group: Gemini 4 Hydrogen',
       windows: [
         {
           id: 'weekly',
@@ -71,6 +72,7 @@ describe('snapshotsToFrame', () => {
     expect(field(frame, 'resetsAt').type).toBe(FieldType.time);
     expect(field(frame, 'resetsAt').values[0]).toBe(Date.parse('2026-12-13T00:51:46Z'));
     expect(field(frame, 'availability').values).toEqual(['ok', 'not_in_plan']);
+    expect(field(frame, 'groupDescription').values).toEqual(['Models within this group: Gemini 4 Hydrogen', null]);
     expect(field(frame, 'averageRatePerHour').values[0]).toBe(0.3);
   });
 
@@ -112,5 +114,27 @@ describe('historyToFrames', () => {
     const fiveHour = frames.find((f) => f.name === 'codex codex 5h')!;
     expect(fiveHour.fields[1].values).toEqual([10, 20]);
     expect(fiveHour.fields[1].labels).toEqual({ provider: 'codex', group: 'codex', window: '5h' });
+  });
+
+  it('shows a full unused quota and names series by provider, model group and window', () => {
+    const first = '2026-12-11T04:00:00Z';
+    const second = '2026-12-11T05:00:00Z';
+    const last = '2026-12-11T06:00:00Z';
+    const frames = historyToFrames('A', [
+      r(first, 0), r(second, 20), r(last, 100),
+      { ...r(first, 30, 'weekly:fable'), provider: 'claude', groupId: 'claude' },
+      { ...r(first, 40, 'weekly'), provider: 'antigravity', groupId: 'gemini-models' },
+      { ...r(first, 50), provider: 'antigravity', groupId: 'claude-and-gpt-models' },
+    ], Date.parse(first), Date.parse(last), undefined, 'remaining');
+
+    const fields = frames.map((frame) => field(frame, 'remainingPercent'));
+    expect(fields.map((f) => f.config.displayNameFromDS)).toEqual([
+      'Claude · Haftalık (Fable)',
+      'ChatGPT / Codex · 5 saatlik',
+      'Antigravity · Claude/GPT · 5 saatlik',
+      'Antigravity · Gemini · Haftalık',
+    ]);
+    expect(fields[1].values).toEqual([100, 80, 0]);
+    expect(fields[1].labels).toEqual({ provider: 'codex', group: 'codex', window: '5h' });
   });
 });

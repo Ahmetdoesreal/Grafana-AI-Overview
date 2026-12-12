@@ -20,6 +20,7 @@ export interface WindowView {
 export interface GroupView {
   id: string;
   name: string;
+  description?: string | null;
   windows: WindowView[];
 }
 
@@ -101,7 +102,12 @@ export function framesToProviders(frames: DataFrame[]): ProviderView[] {
       }
       let group = view.groups.find((g) => g.id === groupId);
       if (!group) {
-        group = { id: groupId, name: get<string>('group', i) ?? groupId, windows: [] };
+        group = {
+          id: groupId,
+          name: get<string>('group', i) ?? groupId,
+          description: get<string>('groupDescription', i),
+          windows: [],
+        };
         view.groups.push(group);
       }
       group.windows.push({

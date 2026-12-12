@@ -23,10 +23,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
   `,
   grid: css`
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
     gap: ${theme.spacing(1.5)};
     flex: 1;
     align-content: start;
+    align-items: start;
   `,
   empty: css`
     color: ${theme.colors.text.secondary};

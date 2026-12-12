@@ -9,16 +9,22 @@ Claude, ChatGPT/Codex ve Google Antigravity hesaplarının **5 saatlik** ve **ha
 Grafana panosunda gösteren iki Grafana eklentisi ve bunları besleyen yerel bir servis. Panel, kotaların ne zaman
 biteceğini tahmin ediyor ve "Yorumla" butonuyla bir yapay zekâ modelinden (şimdilik Codex'in kendisinden) tavsiye alıyor.
 
-![AI Kota Monitörü panosu](teslim/ekran-goruntusu-kota-kartlari.jpg)
+Görseller örnek kota verileriyle alınmıştır. Tam çözünürlükte açmak için görsele tıklayın.
+
+[![Claude, ChatGPT/Codex ve Antigravity kota kartları](teslim/ekran-goruntusu-kota-kartlari.png)](teslim/ekran-goruntusu-kota-kartlari.png)
+
+[![Kalan kota geçmişi ve sağlayıcı lejantı](teslim/ekran-goruntusu-kalan-kota.png)](teslim/ekran-goruntusu-kalan-kota.png)
 
 ## Ne yapıyor?
 
-- **Üç kart:** Claude, ChatGPT/Codex ve Antigravity. Her pencere için kullanım çubuğu, sıfırlanmaya kalan süre,
+- **Üç kart:** Claude, ChatGPT/Codex ve Antigravity logolarıyla gösterilir. Her pencere için kalan kota çubuğu, sıfırlanmaya kalan süre,
   tükenme tahmini ve son başarılı güncelleme saati.
 - **Durumlar:** Hesap planında olmayan pencere **"Bu planda yok"**, okunamayan değer **"Veri alınamadı"**, son sorgusu
   başarısız olan sağlayıcı **"güncel değil (… önce)"** olarak görünür; son başarılı ölçüm ekranda kalır.
 - **Antigravity grup seçici:** Kartta Gemini ve Claude/GPT gibi birden fazla model grubu aynı anda seçilebilir.
-  Her grup 5 saatlik ve haftalık kotalarını ayrı gösterir. Seçenekler `agy usage` çıktısından gelir.
+  Her grup, modelleriyle birlikte 5 saatlik ve haftalık kotalarını ayrı gösterir. Seçenekler `agy usage` çıktısından gelir.
+- **Abonelik:** Claude ve Codex kartlarında CLI'ın bildirdiği abonelik düzeyi görünür. Antigravity'nin kota çıktısı
+  abonelik düzeyini içermediğinde kartta “Abonelik bilgisi bildirilmedi” yazar.
 - **CLI uyumluluğu:** Servis kota okumasından önce komutları ve sürümlerini kontrol eder. Eksik veya uyumsuz
   bir komut ilgili kartta açıklanır. Başarılı kartta kullanılan CLI sürümü görünür.
 - **Tükenme tahmini:** Tek ölçümden bile hesaplanır. Pencerenin uzunluğu ve sıfırlanmaya kalan süre bilindiği için
@@ -28,7 +34,9 @@ biteceğini tahmin ediyor ve "Yorumla" butonuyla bir yapay zekâ modelinden (şi
 - **Yorumla (AI):** Panel, Grafana'dan aldığı veriden soruyu kendi kodunda hazırlar ve modele sorar. Varsayılan model
   **Codex**: kota monitörü, tavsiyeyi izlediği kotalardan birine sorar ve bunu yaparken o kotadan biraz harcar.
   Panel ayarından yerel bir **Ollama** modeline geçilebilir.
-- **Geçmiş:** Her ölçüm SQLite'a kaydedilir; panodaki ikinci panel kullanımın zaman serisini çizer.
+- **Geçmiş:** Her ölçüm SQLite'a kaydedilir. İkinci panel kalan kotayı çizer. %100 tam kotadır ve kullanım arttıkça
+  çizgi aşağı iner. Lejant, sağlayıcı ve model grubunu pencere süresiyle birlikte gösterir. Kesikli çizgiler
+  5 saatlik, düz çizgiler haftalık kotaları temsil eder.
 
 ## Mimari
 
@@ -127,7 +135,7 @@ gelen ilk pano sorgusunda CLI'ı çalıştırır.
 ## Testler
 
 ```bash
-cd quota-service && npm test                 # 30 test: CLI kontrolü, ayrıştırıcılar, tahmin, önbellek, HTTP, AI ucu
+cd quota-service && npm test                 # 32 test: CLI kontrolü, ayrıştırıcılar, tahmin, önbellek, HTTP, AI ucu
 cd sen0415-quota-panel && npm run test:ci    # 11 test: veri modeli, AI sorusu
 cd sen0415-quota-datasource && npm run test:ci  # 7 test: DataFrame dönüşümleri ve bağımsız yenileme
 ```
@@ -146,11 +154,11 @@ Her iki eklentide `npm run typecheck` ve `npm run lint` temiz geçer. Playwright
 | **Datasource ops** | REST API'den okuma; sorgu editöründe 3 parametre (veri türü, sağlayıcı, grup); tablo ve zaman serisine dönüştürme; erişilemeyen servis için anlaşılır hata ve Save & test sağlık kontrolü; dashboard değişkeni sorguları |
 | **Datasource usage (1)** | Panel, Grafana sorgusundan gelen gerçek veriyi çiziyor |
 | **Panel ops** | 7 panel seçeneği; etkileşim (grup seçici, hız bilgisi veren ipucu, Yorumla butonu); duyarlı ızgara düzeni; canlı geri sayım; durum ayrımları |
-| **Additional panel (1)** | Aynı data source ile çizilen kullanım geçmişi paneli |
+| **Additional panel (1)** | Aynı data source ile çizilen kalan kota geçmişi paneli |
 | **AI** | Panel JS kodunda Grafana verisinden soru hazırlanıyor, model tavsiye veriyor. Codex kendi kotasını harcayarak kotaları yorumluyor; tahmin ise açıklanabilir bir formülle hesaplanıyor, model yalnızca yorumluyor. Ollama ile yerel model seçeneği var. |
 | **GitHub (1)** | https://github.com/Ahmetdoesreal/Grafana-AI-Overview |
 | **Documentation (1)** | Bu README ve [servis README'si](quota-service/README.md) |
-| **Test (1)** | 48 birim testi (servis, panel, data source) |
+| **Test (1)** | 50 birim testi (servis, panel, data source) |
 | **Good code** | Bağımlılıksız servis; ayrıştırma, tahmin ve dönüşümler test edilebilir saf fonksiyonlar |
 
 Talep etmediklerimiz: WebSocket (5), Superset (5). YouTube (1): demo videosu yüklenirse bağlantısı buraya eklenecek.
@@ -160,7 +168,7 @@ Talep etmediklerimiz: WebSocket (5), Superset (5). YouTube (1): demo videosu yü
 - **Claude okuması ekran metnine dayanıyor.** Claude Code'un `/usage` için etkileşimsiz bir komutu yok; servis onu sanal
   terminalde açıp ekranı ayrıştırıyor. Claude Code arayüzü değişirse bozulabilir; o durumda yalnızca Claude kartı
   "Veri alınamadı" gösterir.
-- **Antigravity hesabımızda yalnızca Gemini grubu dönüyor.** Seçici, `agy usage` hangi grupları verirse onları listeler.
+- **Antigravity grup seçenekleri hesaba bağlı.** Seçici, `agy usage` hangi grupları döndürürse onları listeler.
 - **Eklentiler imzasız.** `docker-compose.yaml` iki eklentiye `GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS` ile izin veriyor.
 - **Küçük yerel model zayıf.** `qwen2.5:3b` ile denemede yanıt 41 sn sürdü ve tarihleri yanlış yazdı; Codex aynı soruya
   ~5 sn'de doğru yanıt verdi.

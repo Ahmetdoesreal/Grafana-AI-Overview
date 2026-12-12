@@ -3,7 +3,7 @@ import { formatDuration, formatResetStatus, framesToProviders, windowMessage, wi
 
 const table = (rows: Array<Record<string, unknown>>) => {
   const names = [
-    'provider', 'group', 'groupId', 'window', 'label', 'availability', 'usedPercent', 'resetsAt',
+    'provider', 'group', 'groupId', 'groupDescription', 'window', 'label', 'availability', 'usedPercent', 'resetsAt',
     'status', 'error', 'plan', 'cliVersion', 'lastSuccessAt', 'refreshIntervalSeconds', 'averageRatePerHour',
     'recentRatePerHour', 'forecastBasis', 'exhaustsAt', 'willExhaustBeforeReset',
   ];
@@ -19,7 +19,7 @@ describe('framesToProviders', () => {
   it('builds one view per provider in a fixed order, with groups and sorted windows', () => {
     const views = framesToProviders([
       table([
-        row({ provider: 'antigravity', groupId: 'gemini-models', group: 'Gemini Models', window: 'weekly', usedPercent: 31.4, cliVersion: '1.5.29' }),
+        row({ provider: 'antigravity', groupId: 'gemini-models', group: 'Gemini Models', groupDescription: 'Models within this group: Gemini 4 Hydrogen', window: 'weekly', usedPercent: 31.4, cliVersion: '1.5.29' }),
         row({ provider: 'antigravity', groupId: 'gemini-models', group: 'Gemini Models', window: '5h', usedPercent: 0 }),
         row({ provider: 'codex', groupId: 'codex', group: 'Codex', window: 'weekly', usedPercent: 52, plan: 'plus', willExhaustBeforeReset: true }),
         row({ provider: 'claude', groupId: 'claude', group: 'Claude', window: 'weekly:fable', label: 'Current week (Fable)', usedPercent: 2 }),
@@ -27,6 +27,7 @@ describe('framesToProviders', () => {
     ]);
     expect(views.map((v) => v.provider)).toEqual(['claude', 'codex', 'antigravity']);
     expect(views[2].groups[0].windows.map((w) => w.id)).toEqual(['5h', 'weekly']);
+    expect(views[2].groups[0].description).toBe('Models within this group: Gemini 4 Hydrogen');
     expect(views[2].cliVersion).toBe('1.5.29');
     expect(views[1].plan).toBe('plus');
     expect(views[1].groups[0].windows[0].willExhaustBeforeReset).toBe(true);

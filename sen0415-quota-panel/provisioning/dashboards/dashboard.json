@@ -9,7 +9,8 @@
       "id": 1,
       "type": "sen0415-quota-panel",
       "title": "AI kota durumu",
-      "gridPos": { "h": 17, "w": 24, "x": 0, "y": 0 },
+      "description": "Her çubuk ilgili pencerenin kalan kotasını gösterir. %100 tam kota, %0 tükenmiş kota demektir.",
+      "gridPos": { "h": 21, "w": 24, "x": 0, "y": 0 },
       "datasource": { "type": "sen0415-quota-datasource", "uid": "sen0415-quota" },
       "targets": [
         {
@@ -21,7 +22,7 @@
         }
       ],
       "options": {
-        "displayMode": "used",
+        "displayMode": "remaining",
         "warningThreshold": 70,
         "criticalThreshold": 90,
         "showForecast": true,
@@ -33,14 +34,16 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "Kullanım geçmişi (panel açıkken alınan ölçümler)",
-      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 17 },
+      "title": "Kalan kota geçmişi",
+      "description": "%100 tam kota demektir. Kullanım arttıkça çizgi aşağı iner. Kota yenilendiğinde tekrar yükselir. Kesikli çizgiler 5 saatlik, düz çizgiler haftalık kotaları gösterir. Ölçümler pano açıkken alınır.",
+      "gridPos": { "h": 13, "w": 24, "x": 0, "y": 21 },
       "datasource": { "type": "sen0415-quota-datasource", "uid": "sen0415-quota" },
       "targets": [
         {
           "refId": "A",
           "datasource": { "type": "sen0415-quota-datasource", "uid": "sen0415-quota" },
           "kind": "history",
+          "historyMetric": "remaining",
           "provider": "all",
           "group": ""
         }
@@ -48,14 +51,49 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
+          "decimals": 1,
           "min": 0,
           "max": 100,
-          "custom": { "drawStyle": "line", "lineWidth": 2, "showPoints": "always", "pointSize": 5, "spanNulls": true }
+          "custom": {
+            "axisLabel": "Kalan kota (%)",
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "pointSize": 4,
+            "spanNulls": false,
+            "insertNulls": 7200000
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": { "id": "byRegexp", "options": "/^Claude ·/" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }]
+          },
+          {
+            "matcher": { "id": "byRegexp", "options": "/^Claude · Haftalık \\(/" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "light-red" } }]
+          },
+          {
+            "matcher": { "id": "byRegexp", "options": "/^ChatGPT/" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
+          },
+          {
+            "matcher": { "id": "byRegexp", "options": "/^Antigravity ·/" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }]
+          },
+          {
+            "matcher": { "id": "byRegexp", "options": "/^Antigravity · Claude\\/GPT ·/" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "purple" } }]
+          },
+          {
+            "matcher": { "id": "byRegexp", "options": "/ · 5 saatlik$/" },
+            "properties": [{ "id": "custom.lineStyle", "value": { "fill": "dash", "dash": [6, 4] } }]
+          }
+        ]
       },
       "options": {
-        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "legend": { "displayMode": "table", "placement": "right", "showLegend": true, "calcs": ["lastNotNull"] },
         "tooltip": { "mode": "multi", "sort": "desc" }
       }
     }

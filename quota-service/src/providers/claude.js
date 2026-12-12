@@ -90,7 +90,22 @@ export function parseClaudeUsageScreen(text, now = new Date()) {
   };
 }
 
-export async function readClaude({ timeoutMs = 60000, cwd = process.cwd() } = {}) {
-  const text = await runCommand('python3', ['-I', HELPER, cwd], { timeoutMs });
-  return parseClaudeUsageScreen(text);
+async function readClaudePlan(run, cwd, timeoutMs) {
+  try {
+    const output = await run('claude', ['auth', 'status', '--json'], { cwd, timeoutMs });
+    const status = JSON.parse(output);
+    const plan = typeof status.subscriptionType === 'string' ? status.subscriptionType.trim() : '';
+    return status.loggedIn === true && plan && !/^(unknown|other)$/i.test(plan) ? plan : null;
+  } catch {
+    // Older CLIs or logins without subscription metadata can still provide quota.
+    return null;
+  }
+}
+
+export async function readClaude({ timeoutMs = 60000, cwd = process.cwd(), run = runCommand } = {}) {
+  const [text, plan] = await Promise.all([
+    run('python3', ['-I', HELPER, cwd], { timeoutMs }),
+    readClaudePlan(run, cwd, Math.min(timeoutMs, 5000)),
+  ]);
+  return { ...parseClaudeUsageScreen(text), plan };
 }

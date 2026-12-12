@@ -3,8 +3,14 @@ import { DataQuery } from '@grafana/schema';
 
 export type ProviderName = 'claude' | 'codex' | 'antigravity';
 export const PROVIDERS: ProviderName[] = ['claude', 'codex', 'antigravity'];
+export const PROVIDER_LABELS: Record<ProviderName, string> = {
+  claude: 'Claude',
+  codex: 'ChatGPT / Codex',
+  antigravity: 'Antigravity',
+};
 
 export type QueryKind = 'current' | 'history';
+export type HistoryMetric = 'used' | 'remaining';
 
 export interface QuotaQuery extends DataQuery {
   /** current: latest reading of every window (table). history: stored readings as time series. */
@@ -13,6 +19,7 @@ export interface QuotaQuery extends DataQuery {
   provider: ProviderName | 'all';
   /** Group id or name to keep (e.g. an Antigravity model group); empty keeps all. Supports dashboard variables. */
   group?: string;
+  historyMetric?: HistoryMetric;
   /** Per-provider overrides for this query, in whole minutes. */
   refreshMinutes?: Partial<Record<ProviderName, number>>;
 }

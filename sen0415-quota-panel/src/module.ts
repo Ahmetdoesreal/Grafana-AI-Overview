@@ -8,11 +8,11 @@ export const plugin = new PanelPlugin<QuotaOptions>(QuotaPanel).setPanelOptions(
       path: 'displayMode',
       name: 'Gösterim',
       description: 'Çubuklarda kullanılan ya da kalan yüzde',
-      defaultValue: 'used',
+      defaultValue: 'remaining',
       settings: {
         options: [
-          { value: 'used', label: 'Kullanılan' },
           { value: 'remaining', label: 'Kalan' },
+          { value: 'used', label: 'Kullanılan' },
         ],
       },
     })

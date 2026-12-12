@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { checkCli } from '../src/cli-version.js';
 import { parseCodexRateLimits } from '../src/providers/codex.js';
 import { parseAgyUsage } from '../src/providers/antigravity.js';
-import { parseClaudeUsageScreen, parseResetLabel } from '../src/providers/claude.js';
+import { parseClaudeUsageScreen, parseResetLabel, readClaude } from '../src/providers/claude.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
@@ -117,4 +117,29 @@ test('claude: real /usage screen text is parsed', () => {
 
 test('claude: screen without quota bars throws', () => {
   assert.throws(() => parseClaudeUsageScreen('Welcome to Claude Code'), /Could not find/);
+});
+
+test('claude: reads the plan from auth status and returns only quota and plan information', async () => {
+  const run = async (command, args) => {
+    if (command === 'claude') {
+      assert.deepEqual(args, ['auth', 'status', '--json']);
+      return JSON.stringify({ loggedIn: true, subscriptionType: 'team', planTier: 'other', email: 'test@example.invalid' });
+    }
+    return fixture('claude-usage-screen.txt');
+  };
+  const reading = await readClaude({ run });
+  assert.equal(reading.plan, 'team');
+  assert.deepEqual(Object.keys(reading).sort(), ['groups', 'plan']);
+});
+
+test('claude: unavailable auth status does not discard a successful quota reading', async () => {
+  const run = async (command) => {
+    if (command === 'claude') {
+      throw new Error('Unknown subcommand');
+    }
+    return fixture('claude-usage-screen.txt');
+  };
+  const reading = await readClaude({ run });
+  assert.equal(reading.plan, null);
+  assert.ok(reading.groups[0].windows.some((window) => window.id === 'weekly' && window.availability === 'ok'));
 });

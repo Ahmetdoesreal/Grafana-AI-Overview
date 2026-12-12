@@ -33,7 +33,7 @@ export function parseAgyUsage(json) {
       return {
         id: g.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
         name: g.name,
-        description: g.description ?? null,
+        description: typeof g.description === 'string' ? g.description : null,
         windows,
       };
     }),

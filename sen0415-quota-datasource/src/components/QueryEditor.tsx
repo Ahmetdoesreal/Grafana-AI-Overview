@@ -2,7 +2,7 @@ import React, { ChangeEvent, useId } from 'react';
 import { Button, Combobox, ComboboxOption, Field, FieldSet, InlineField, Input, RadioButtonGroup, Slider, Stack } from '@grafana/ui';
 import { QueryEditorProps, SelectableValue } from '@grafana/data';
 import { DataSource } from '../datasource';
-import { DEFAULT_QUERY, ProviderName, PROVIDERS, QueryKind, QuotaDataSourceOptions, QuotaQuery } from '../types';
+import { DEFAULT_QUERY, HistoryMetric, ProviderName, PROVIDER_LABELS, PROVIDERS, QueryKind, QuotaDataSourceOptions, QuotaQuery } from '../types';
 
 type Props = QueryEditorProps<DataSource, QuotaQuery, QuotaDataSourceOptions>;
 
@@ -11,15 +11,20 @@ const kindOptions: Array<SelectableValue<QueryKind>> = [
   { label: 'Geçmiş', value: 'history', description: 'Kaydedilen ölçümler (zaman serisi)' },
 ];
 
-const providerSettings: Record<ProviderName, { label: string; defaultMinutes: number }> = {
-  claude: { label: 'Claude', defaultMinutes: 15 },
-  codex: { label: 'ChatGPT / Codex', defaultMinutes: 5 },
-  antigravity: { label: 'Antigravity', defaultMinutes: 10 },
+const metricOptions: Array<SelectableValue<HistoryMetric>> = [
+  { label: 'Kalan kota', value: 'remaining' },
+  { label: 'Kullanılan kota', value: 'used' },
+];
+
+const providerMinutes: Record<ProviderName, number> = {
+  claude: 15,
+  codex: 5,
+  antigravity: 10,
 };
 
 const providerOptions: Array<ComboboxOption<QuotaQuery['provider']>> = [
   { label: 'Hepsi', value: 'all' },
-  ...PROVIDERS.map((provider) => ({ label: providerSettings[provider].label, value: provider })),
+  ...PROVIDERS.map((provider) => ({ label: PROVIDER_LABELS[provider], value: provider })),
 ];
 
 export function QueryEditor({ query, onChange, onRunQuery }: Props) {
@@ -61,12 +66,17 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
             onBlur={onRunQuery}
           />
         </InlineField>
+        {q.kind === 'history' && (
+          <InlineField label="Grafik değeri">
+            <RadioButtonGroup options={metricOptions} value={q.historyMetric ?? 'used'} onChange={(historyMetric) => update({ historyMetric })} />
+          </InlineField>
+        )}
       </Stack>
       {q.kind === 'current' && (
         <FieldSet label="Kota yenileme aralığı (dakika)">
           {providers.map((provider) => {
-            const { label, defaultMinutes } = providerSettings[provider];
-            const value = q.refreshMinutes?.[provider] ?? defaultMinutes;
+            const label = PROVIDER_LABELS[provider];
+            const value = q.refreshMinutes?.[provider] ?? providerMinutes[provider];
 
             return (
               <div key={provider} style={{ width: 'min(100%, 360px)' }}>

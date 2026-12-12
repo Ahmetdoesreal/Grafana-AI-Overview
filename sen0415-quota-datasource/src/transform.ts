@@ -1,7 +1,19 @@
 import { createDataFrame, DataFrame, FieldType } from '@grafana/data';
-import { HistoryReading, ProviderSnapshot, QuotaGroup } from './types';
+import { HistoryMetric, HistoryReading, PROVIDER_LABELS, PROVIDERS, ProviderSnapshot, QuotaGroup } from './types';
 
 const time = (iso?: string | null) => (iso ? Date.parse(iso) : null);
+const groupLabels: Record<string, string> = {
+  'gemini-models': 'Gemini',
+  'claude-and-gpt-models': 'Claude/GPT',
+};
+
+function historySeriesLabel({ provider, groupId, windowId }: HistoryReading): string {
+  const group = groupId === provider ? '' : groupLabels[groupId] ?? groupId.replaceAll('-', ' ');
+  const [window, model] = windowId.split(':', 2);
+  const duration = window === '5h' ? '5 saatlik' : window === 'weekly' ? 'Haftalık' : window.replace(/^(\d+)m$/, '$1 dk');
+  const quota = model ? `${duration} (${model.charAt(0).toUpperCase()}${model.slice(1)})` : duration;
+  return [PROVIDER_LABELS[provider], group, quota].filter(Boolean).join(' · ');
+}
 
 /** True when `group` matches the filter (empty / "all" / "$__all" keep everything). */
 export function groupMatches(group: Pick<QuotaGroup, 'id' | 'name'>, filter?: string): boolean {
@@ -40,6 +52,7 @@ export function snapshotsToFrame(refId: string, snapshots: ProviderSnapshot[], g
           ...base,
           groupId: g.id,
           group: g.name,
+          groupDescription: g.description,
           window: w.id,
           label: w.label ?? null,
           availability: w.availability,
@@ -69,6 +82,7 @@ export function snapshotsToFrame(refId: string, snapshots: ProviderSnapshot[], g
       col('provider', FieldType.string),
       col('group', FieldType.string),
       col('groupId', FieldType.string),
+      col('groupDescription', FieldType.string),
       col('window', FieldType.string),
       col('label', FieldType.string),
       col('availability', FieldType.string),
@@ -95,7 +109,8 @@ export function historyToFrames(
   readings: HistoryReading[],
   from: number,
   to: number,
-  groupFilter?: string
+  groupFilter?: string,
+  metric: HistoryMetric = 'used'
 ): DataFrame[] {
   const series = new Map<string, HistoryReading[]>();
   for (const r of readings) {
@@ -104,22 +119,32 @@ export function historyToFrames(
       continue;
     }
     const key = `${r.provider}|${r.groupId}|${r.windowId}`;
-    series.set(key, [...(series.get(key) ?? []), r]);
+    const values = series.get(key);
+    if (values) {
+      values.push(r);
+    } else {
+      series.set(key, [r]);
+    }
   }
 
-  return [...series.entries()].map(([key, rs]) => {
-    const [provider, groupId, windowId] = key.split('|');
+  const orderedSeries = [...series.values()].sort(([a], [b]) =>
+    PROVIDERS.indexOf(a.provider) - PROVIDERS.indexOf(b.provider) ||
+    a.groupId.localeCompare(b.groupId) ||
+    a.windowId.localeCompare(b.windowId)
+  );
+  return orderedSeries.map((rs) => {
+    const { provider, groupId, windowId } = rs[0];
     return createDataFrame({
       refId,
       name: `${provider} ${groupId} ${windowId}`,
       fields: [
         { name: 'Time', type: FieldType.time, values: rs.map((r) => Date.parse(r.fetchedAt)) },
         {
-          name: 'usedPercent',
+          name: metric === 'remaining' ? 'remainingPercent' : 'usedPercent',
           type: FieldType.number,
-          values: rs.map((r) => r.usedPercent),
+          values: rs.map((r) => metric === 'remaining' ? 100 - r.usedPercent : r.usedPercent),
           labels: { provider, group: groupId, window: windowId },
-          config: { unit: 'percent', displayNameFromDS: `${provider} · ${groupId} · ${windowId}` },
+          config: { unit: 'percent', displayNameFromDS: historySeriesLabel(rs[0]) },
         },
       ],
     });
