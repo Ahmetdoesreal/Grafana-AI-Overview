@@ -11,9 +11,9 @@ biteceğini tahmin ediyor ve "Yorumla" butonuyla bir yapay zekâ modelinden (şi
 
 Görseller örnek kota verileriyle alınmıştır. Tam çözünürlükte açmak için görsele tıklayın.
 
-[![Claude, ChatGPT/Codex ve Antigravity kota kartları](teslim/ekran-goruntusu-kota-kartlari.png)](teslim/ekran-goruntusu-kota-kartlari.png)
+[![Claude, ChatGPT/Codex ve Antigravity kota kartları](teslim/ekran-goruntusu-kota-kartlari.png)](teslim/ekran-goruntusu-kota-kartlari.png?raw=true)
 
-[![Kalan kota geçmişi ve sağlayıcı lejantı](teslim/ekran-goruntusu-kalan-kota.png)](teslim/ekran-goruntusu-kalan-kota.png)
+[![Kalan kota geçmişi ve sağlayıcı lejantı](teslim/ekran-goruntusu-kalan-kota.png)](teslim/ekran-goruntusu-kalan-kota.png?raw=true)
 
 ## Ne yapıyor?
 
