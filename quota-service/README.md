@@ -2,9 +2,10 @@
 
 Local HTTP service for the Grafana AI quota monitor. It reads the 5-hour and weekly quota of
 Claude, ChatGPT/Codex and Google Antigravity from their own CLIs, keeps every reading in SQLite
-and adds a burn-rate forecast. No npm dependencies (Node ≥ 22.5, Python 3 for the Claude reader).
+and adds a burn-rate forecast. Requires Node.js 24 LTS and Python 3 for the Claude reader.
 
 ```bash
+nvm use     # runs with the Node.js version selected in the repository's .nvmrc
 npm start   # http://127.0.0.1:8787
 npm test
 ```
@@ -18,12 +19,14 @@ npm test
 | Antigravity | `agy usage --json` (agy ≥ 1.5.22) | 10 min |
 
 Reading quota uses no model tokens. Each CLI must be logged in (`claude auth login`, `codex login`, `agy`).
+Each worker checks the commands on its PATH and reads their versions before fetching quota.
+Antigravity requires at least 1.5.22. For Claude and Codex, compatibility also depends on the quota screen or RPC response.
 
 ## How refreshing works
 
-Nothing runs on a timer. A provider's CLI runs only when a request comes in and its last attempt
-is older than its interval; parallel requests share one run. So the service only reads quota
-while a Grafana panel is asking for it, and each provider keeps its own interval.
+When a request arrives, a provider whose refresh interval has elapsed runs in a dedicated Node.js
+worker thread. Concurrent requests for the same provider share one run. The worker exits after the read.
+Grafana requests providers separately and renders each result as it arrives. Refreshes stop when the panel closes.
 After a failure the last good reading is kept (`status: "stale"`) and the CLI is retried after 1 minute.
 
 ## API
@@ -31,7 +34,8 @@ After a failure the last good reading is kept (`status: "stale"`) and the CLI is
 - `GET /api/health`
 - `GET /api/usage[?provider=claude,codex,antigravity]` — per provider: `status` (`ok`, `stale`, `error`),
   `lastSuccessAt`, `groups[].windows[]` with `usedPercent`, `resetsAt`, `availability`
-  (`ok`, `not_in_plan`, `unknown`) and `forecast`.
+  (`ok`, `not_in_plan`, `unknown`) and `forecast`. For a single provider, `refreshMinutes` can set
+  that request's refresh interval to a whole number from 1 to 60. Without it, the service setting applies.
 - `GET /api/history?hours=24[&provider=...]` — stored readings.
 - `POST /api/ai/advise` `{"prompt": "...", "backend": "codex" | "ollama"}` — AI comment on the quota
   (see below). Only from an allowed Origin (or no Origin), JSON body only.

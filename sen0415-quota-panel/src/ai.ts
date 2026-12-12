@@ -1,4 +1,4 @@
-import { formatClock, formatDuration, ProviderView, windowMessage } from './model';
+import { formatClock, formatDuration, formatResetStatus, ProviderView, windowMessage } from './model';
 
 export type AiBackend = 'codex' | 'ollama';
 
@@ -46,8 +46,12 @@ export function buildAdvicePrompt(providers: ProviderView[], now: number): strin
           continue;
         }
         const parts = [`%${w.usedPercent} kullanıldı`];
-        if (w.resetsAt) {
-          parts.push(`sıfırlanmaya ${formatDuration(w.resetsAt - now)}`);
+        if (w.resetsAt !== null) {
+          if (w.resetsAt <= now) {
+            lines.push(`${prefix}${w.title}: son ölçümde ${parts[0]}, ${formatResetStatus(w.resetsAt, now)}, yeni ölçüm bekleniyor`);
+            continue;
+          }
+          parts.push(formatResetStatus(w.resetsAt, now));
         }
         const rate = w.recentRatePerHour ?? w.averageRatePerHour;
         if (rate !== null) {

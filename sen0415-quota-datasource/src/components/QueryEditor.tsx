@@ -1,8 +1,8 @@
-import React, { ChangeEvent } from 'react';
-import { Combobox, ComboboxOption, InlineField, Input, RadioButtonGroup, Stack } from '@grafana/ui';
+import React, { ChangeEvent, useId } from 'react';
+import { Button, Combobox, ComboboxOption, Field, FieldSet, InlineField, Input, RadioButtonGroup, Slider, Stack } from '@grafana/ui';
 import { QueryEditorProps, SelectableValue } from '@grafana/data';
 import { DataSource } from '../datasource';
-import { DEFAULT_QUERY, QueryKind, QuotaDataSourceOptions, QuotaQuery } from '../types';
+import { DEFAULT_QUERY, ProviderName, PROVIDERS, QueryKind, QuotaDataSourceOptions, QuotaQuery } from '../types';
 
 type Props = QueryEditorProps<DataSource, QuotaQuery, QuotaDataSourceOptions>;
 
@@ -11,15 +11,21 @@ const kindOptions: Array<SelectableValue<QueryKind>> = [
   { label: 'Geçmiş', value: 'history', description: 'Kaydedilen ölçümler (zaman serisi)' },
 ];
 
+const providerSettings: Record<ProviderName, { label: string; defaultMinutes: number }> = {
+  claude: { label: 'Claude', defaultMinutes: 15 },
+  codex: { label: 'ChatGPT / Codex', defaultMinutes: 5 },
+  antigravity: { label: 'Antigravity', defaultMinutes: 10 },
+};
+
 const providerOptions: Array<ComboboxOption<QuotaQuery['provider']>> = [
   { label: 'Hepsi', value: 'all' },
-  { label: 'Claude', value: 'claude' },
-  { label: 'ChatGPT / Codex', value: 'codex' },
-  { label: 'Antigravity', value: 'antigravity' },
+  ...PROVIDERS.map((provider) => ({ label: providerSettings[provider].label, value: provider })),
 ];
 
 export function QueryEditor({ query, onChange, onRunQuery }: Props) {
   const q = { ...DEFAULT_QUERY, ...query } as QuotaQuery;
+  const id = useId();
+  const providers = q.provider && q.provider !== 'all' ? [q.provider] : PROVIDERS;
 
   const update = (patch: Partial<QuotaQuery>) => {
     onChange({ ...q, ...patch });
@@ -27,33 +33,68 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
   };
 
   return (
-    <Stack gap={1} wrap="wrap">
-      <InlineField label="Veri">
-        <RadioButtonGroup options={kindOptions} value={q.kind} onChange={(kind) => update({ kind })} />
-      </InlineField>
-      <InlineField label="Sağlayıcı" labelWidth={12}>
-        <Combobox
-          id="query-editor-provider"
-          options={providerOptions}
-          value={q.provider}
-          onChange={(v) => update({ provider: v.value })}
-          width={22}
-        />
-      </InlineField>
-      <InlineField
-        label="Grup"
-        labelWidth={10}
-        tooltip="Grup kimliği veya adı (ör. gemini-models). Boş bırakılırsa tüm gruplar gelir. $degisken kullanılabilir."
-      >
-        <Input
-          id="query-editor-group"
-          value={q.group ?? ''}
-          placeholder="tümü"
-          width={22}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => onChange({ ...q, group: e.target.value })}
-          onBlur={onRunQuery}
-        />
-      </InlineField>
+    <Stack direction="column" gap={1}>
+      <Stack gap={1} wrap="wrap">
+        <InlineField label="Veri">
+          <RadioButtonGroup options={kindOptions} value={q.kind} onChange={(kind) => update({ kind })} />
+        </InlineField>
+        <InlineField label="Sağlayıcı" labelWidth={12}>
+          <Combobox
+            id="query-editor-provider"
+            options={providerOptions}
+            value={q.provider}
+            onChange={(v) => update({ provider: v.value })}
+            width={22}
+          />
+        </InlineField>
+        <InlineField
+          label="Grup"
+          labelWidth={10}
+          tooltip="Grup kimliği veya adı (ör. gemini-models). Boş bırakılırsa tüm gruplar gelir. $degisken kullanılabilir."
+        >
+          <Input
+            id="query-editor-group"
+            value={q.group ?? ''}
+            placeholder="tümü"
+            width={22}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => onChange({ ...q, group: e.target.value })}
+            onBlur={onRunQuery}
+          />
+        </InlineField>
+      </Stack>
+      {q.kind === 'current' && (
+        <FieldSet label="Kota yenileme aralığı (dakika)">
+          {providers.map((provider) => {
+            const { label, defaultMinutes } = providerSettings[provider];
+            const value = q.refreshMinutes?.[provider] ?? defaultMinutes;
+
+            return (
+              <div key={provider} style={{ width: 'min(100%, 360px)' }}>
+                <Field label={label} htmlFor={`${id}-refresh-${provider}`}>
+                  <Slider
+                    inputId={`${id}-refresh-${provider}`}
+                    ariaLabelForHandle={`${label} yenileme aralığı (dakika)`}
+                    min={1}
+                    max={60}
+                    step={1}
+                    value={value}
+                    onAfterChange={(minutes) => {
+                      if (minutes !== undefined && minutes !== value) {
+                        update({ refreshMinutes: { ...q.refreshMinutes, [provider]: minutes } });
+                      }
+                    }}
+                  />
+                </Field>
+              </div>
+            );
+          })}
+          {q.refreshMinutes && (
+            <Button type="button" size="sm" fill="text" onClick={() => update({ refreshMinutes: undefined })}>
+              Servis varsayılanlarına dön
+            </Button>
+          )}
+        </FieldSet>
+      )}
     </Stack>
   );
 }

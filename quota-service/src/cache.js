@@ -21,31 +21,32 @@ export class ProviderCache {
   }
 
   /** Current entry for a provider, refreshing first if it is due. */
-  async get(name) {
+  async get(name, refreshMs) {
     const provider = this.providers[name];
     if (!provider) {
       throw new Error(`Unknown provider: ${name}`);
     }
     const entry = this.state.get(name) ?? {};
+    const intervalMs = refreshMs ?? provider.ttlMs;
     this.state.set(name, entry);
 
     if (entry.inflight) {
       await entry.inflight;
-    } else if (this.isDue(entry, provider)) {
+    } else if (this.isDue(entry, intervalMs)) {
       entry.inflight = this.refresh(name, provider, entry).finally(() => {
         entry.inflight = null;
       });
       await entry.inflight;
     }
-    return this.snapshot(name);
+    return this.snapshot(name, intervalMs);
   }
 
-  isDue(entry, provider) {
+  isDue(entry, intervalMs) {
     if (!entry.lastAttemptAt) {
       return true;
     }
     const age = this.now().getTime() - Date.parse(entry.lastAttemptAt);
-    return age >= (entry.error ? Math.min(this.errorBackoffMs, provider.ttlMs) : provider.ttlMs);
+    return age >= (entry.error ? Math.min(this.errorBackoffMs, intervalMs) : intervalMs);
   }
 
   async refresh(name, provider, entry) {
@@ -65,7 +66,7 @@ export class ProviderCache {
     }
   }
 
-  snapshot(name) {
+  snapshot(name, intervalMs = this.providers[name].ttlMs) {
     const entry = this.state.get(name) ?? {};
     const status = entry.error ? (entry.reading ? 'stale' : 'error') : entry.reading ? 'ok' : 'pending';
     return {
@@ -74,8 +75,9 @@ export class ProviderCache {
       error: entry.error ?? null,
       lastAttemptAt: entry.lastAttemptAt ?? null,
       lastSuccessAt: entry.lastSuccessAt ?? null,
-      refreshIntervalSeconds: this.providers[name].ttlMs / 1000,
+      refreshIntervalSeconds: intervalMs / 1000,
       plan: entry.reading?.plan ?? null,
+      cliVersion: entry.reading?.cliVersion ?? null,
       groups: entry.reading?.groups ?? [],
     };
   }

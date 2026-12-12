@@ -29,6 +29,7 @@ export interface ProviderView {
   status: ProviderStatus;
   error: string | null;
   plan: string | null;
+  cliVersion?: string | null;
   lastSuccessAt: number | null;
   refreshIntervalSeconds: number | null;
   groups: GroupView[];
@@ -85,6 +86,7 @@ export function framesToProviders(frames: DataFrame[]): ProviderView[] {
           status: (get<string>('status', i) as ProviderStatus) ?? 'pending',
           error: get<string>('error', i),
           plan: get<string>('plan', i),
+          cliVersion: get<string>('cliVersion', i),
           lastSuccessAt: get<number>('lastSuccessAt', i),
           refreshIntervalSeconds: get<number>('refreshIntervalSeconds', i),
           groups: [],
@@ -163,6 +165,14 @@ export function formatDuration(ms: number): string {
     return m > 0 ? `${h} sa ${m} dk` : `${h} sa`;
   }
   return `${m} dk`;
+}
+
+export function formatResetStatus(resetsAt: number, now: number): string {
+  const remaining = resetsAt - now;
+  if (remaining <= 0) {
+    return 'Sıfırlanma saati geçti';
+  }
+  return remaining < 60000 ? 'Sıfırlanmaya 1 dakikadan az' : `Sıfırlanmaya ${formatDuration(remaining)}`;
 }
 
 /** Local date/time in Turkish, e.g. "12 Ara 09:00"; time only when it is today. */

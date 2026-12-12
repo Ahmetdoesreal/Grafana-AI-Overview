@@ -4,9 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { ProviderCache } from './cache.js';
 import { ReadingStore } from './store.js';
 import { forecastWindow } from './forecast.js';
-import { readClaude } from './providers/claude.js';
-import { readCodex } from './providers/codex.js';
-import { readAntigravity } from './providers/antigravity.js';
+import { readInWorker } from './provider-worker.js';
 import { Advisor, askCodex, askOllama } from './ai.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -124,8 +122,14 @@ export function createApp({ cache, store, allowedOrigins, advisor }) {
         if (unknown.length) {
           return send(req, res, 400, { error: `Unknown provider: ${unknown.join(', ')}`, providers: cache.names() });
         }
-        // Each provider refreshes on its own schedule; one slow or failing CLI does not block the others' data.
-        const snapshots = await Promise.all(names.map((n) => cache.get(n)));
+        const refreshMinutes = url.searchParams.has('refreshMinutes') ? Number(url.searchParams.get('refreshMinutes')) : undefined;
+        if (refreshMinutes !== undefined &&
+            (names.length !== 1 || !Number.isInteger(refreshMinutes) || refreshMinutes < 1 || refreshMinutes > 60)) {
+          return send(req, res, 400, { error: 'refreshMinutes must be a whole number from 1 to 60 for a single provider' });
+        }
+        const refreshMs = refreshMinutes === undefined ? undefined : refreshMinutes * 60000;
+        // Keep batch requests available for local clients. Grafana queries each provider separately.
+        const snapshots = await Promise.all(names.map((n) => cache.get(n, refreshMs)));
         return send(req, res, 200, {
           generatedAt: new Date().toISOString(),
           providers: snapshots.map((s) => withForecasts(s, store)),
@@ -155,9 +159,9 @@ function main() {
   const cache = new ProviderCache({
     store,
     providers: {
-      claude: { read: () => readClaude({ cwd: claudeCwd }), ttlMs: minutes('CLAUDE_REFRESH_MIN', 15) },
-      codex: { read: () => readCodex(), ttlMs: minutes('CODEX_REFRESH_MIN', 5) },
-      antigravity: { read: () => readAntigravity(), ttlMs: minutes('ANTIGRAVITY_REFRESH_MIN', 10) },
+      claude: { read: () => readInWorker('claude', { cwd: claudeCwd }), ttlMs: minutes('CLAUDE_REFRESH_MIN', 15) },
+      codex: { read: () => readInWorker('codex'), ttlMs: minutes('CODEX_REFRESH_MIN', 5) },
+      antigravity: { read: () => readInWorker('antigravity'), ttlMs: minutes('ANTIGRAVITY_REFRESH_MIN', 10) },
     },
     // One line per CLI run, so it is visible that reads stop when no dashboard is open.
     onRead: (name, ms) => console.log(`[${clock()}] ${name}: kota okundu (${(ms / 1000).toFixed(1)} sn)`),

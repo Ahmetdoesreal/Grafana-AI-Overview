@@ -11,13 +11,19 @@ export function parseAgyUsage(json) {
   return {
     plan: null,
     groups: groups.map((g) => {
-      const windows = (g.buckets ?? []).map((b) => ({
-        id: b.window,
-        usedPercent: Math.round((1 - b.remaining_fraction) * 1000) / 10,
-        windowMinutes: WINDOW_MINUTES[b.window] ?? null,
-        resetsAt: b.reset_time ?? null,
-        availability: 'ok',
-      }));
+      const windows = (g.buckets ?? []).map((b) => {
+        const remaining = b.remaining_fraction;
+        if (!Number.isFinite(remaining) || remaining < 0 || remaining > 1) {
+          return { id: b.window, availability: 'unknown' };
+        }
+        return {
+          id: b.window,
+          usedPercent: Math.round((1 - remaining) * 1000) / 10,
+          windowMinutes: WINDOW_MINUTES[b.window] ?? null,
+          resetsAt: b.reset_time ?? null,
+          availability: 'ok',
+        };
+      });
       // A window the group does not report is unknown, not proven absent from the plan.
       for (const id of ['5h', 'weekly']) {
         if (!windows.some((w) => w.id === id)) {

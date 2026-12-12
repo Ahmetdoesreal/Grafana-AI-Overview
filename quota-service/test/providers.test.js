@@ -1,11 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { checkCli } from '../src/cli-version.js';
 import { parseCodexRateLimits } from '../src/providers/codex.js';
 import { parseAgyUsage } from '../src/providers/antigravity.js';
 import { parseClaudeUsageScreen, parseResetLabel } from '../src/providers/claude.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+
+test('CLI check identifies a missing executable', async () => {
+  const cause = Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' });
+  const run = async () => { throw new Error('Could not start', { cause }); };
+  await assert.rejects(checkCli('claude', { run }), /claude bulunamadı.*PATH/);
+});
+
+test('CLI check accepts the documented agy version and newer versions', async () => {
+  const check = (version) => checkCli('agy', { minimum: '1.5.22', run: async () => version });
+  assert.equal(await check('agy v1.5.22'), '1.5.22');
+  assert.equal(await check('1.6.1'), '1.6.1');
+  await assert.rejects(check('1.5.20'), /agy 1\.5\.20.*1\.5\.22/);
+});
 
 test('codex: primary/secondary become 5h and weekly windows', () => {
   const r = parseCodexRateLimits(JSON.parse(fixture('codex-rate-limits.json')).result);
@@ -19,6 +33,27 @@ test('codex: primary/secondary become 5h and weekly windows', () => {
 test('codex: a missing window is reported as not in plan', () => {
   const r = parseCodexRateLimits({ rateLimits: { planType: 'free', primary: { usedPercent: 5, windowDurationMins: 300, resetsAt: 1 }, secondary: null } });
   assert.deepEqual(r.groups[0].windows[1], { id: 'weekly', availability: 'not_in_plan' });
+});
+
+test('codex: a weekly-only limit is recognized by its duration even in the primary slot', () => {
+  const weekly = { usedPercent: 25, windowDurationMins: 10080, resetsAt: 1797271801 };
+  const r = parseCodexRateLimits({
+    rateLimits: { planType: 'pro', primary: { usedPercent: 5, windowDurationMins: 300 } },
+    rateLimitsByLimitId: { codex: { primary: weekly, secondary: null } },
+  });
+  assert.equal(r.plan, 'pro');
+  assert.deepEqual(r.groups[0].windows, [
+    { id: '5h', availability: 'not_in_plan' },
+    { id: 'weekly', usedPercent: 25, windowMinutes: 10080, resetsAt: '2026-12-14T18:10:01.000Z', availability: 'ok' },
+  ]);
+});
+
+test('codex: an unidentified limit is displayed as unavailable instead of a plan exclusion', () => {
+  const r = parseCodexRateLimits({ rateLimits: { primary: { usedPercent: 10 }, secondary: null } });
+  assert.deepEqual(r.groups[0].windows, [
+    { id: '5h', availability: 'unknown' },
+    { id: 'weekly', availability: 'unknown' },
+  ]);
 });
 
 test('codex: response without rateLimits throws', () => {
@@ -39,6 +74,18 @@ test('antigravity: groups and remaining fraction are converted', () => {
 
 test('antigravity: failed status throws', () => {
   assert.throws(() => parseAgyUsage({ status: 'ERROR' }), /did not succeed/);
+});
+
+test('antigravity: groups keep their own windows and missing percentages are unknown', () => {
+  const input = JSON.parse(fixture('agy-usage.json'));
+  input.command.data.groups.push({
+    name: 'Claude and GPT models',
+    buckets: [{ window: '5h', remaining_fraction: 0.2 }, { window: 'weekly', remaining_fraction: null }],
+  });
+  const { groups } = parseAgyUsage(input);
+  assert.deepEqual(groups.map((group) => group.id), ['gemini-models', 'claude-and-gpt-models']);
+  assert.equal(groups[1].windows[0].usedPercent, 80);
+  assert.deepEqual(groups[1].windows[1], { id: 'weekly', availability: 'unknown' });
 });
 
 test('claude: reset label without a date is the next occurrence', () => {

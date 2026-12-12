@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { css } from '@emotion/css';
-import { GrafanaTheme2, PanelProps } from '@grafana/data';
+import { GrafanaTheme2, LoadingState, PanelProps } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { getDataSourceSrv } from '@grafana/runtime';
 import { QuotaOptions } from '../types';
@@ -39,6 +39,7 @@ export const QuotaPanel: React.FC<Props> = ({ data, options, width, height }) =>
   const styles = useStyles2(getStyles);
   const providers = useMemo(() => framesToProviders(data.series), [data.series]);
   const hasQuotaTable = data.series.some((f) => f.fields.some((x) => x.name === 'availability'));
+  const refreshing = data.state === LoadingState.Loading || data.state === LoadingState.Streaming;
 
   // Ask the same quota-service the panel's data source reads, so the address is configured once.
   const serviceUrl = useMemo(() => {
@@ -60,7 +61,12 @@ export const QuotaPanel: React.FC<Props> = ({ data, options, width, height }) =>
         <>
           <div className={styles.grid}>
             {providers.map((p) => (
-              <ProviderCard key={p.provider} provider={p} options={options} now={now} />
+              <ProviderCard
+                key={p.provider}
+                provider={refreshing && p.status === 'missing' ? { ...p, status: 'pending' } : p}
+                options={options}
+                now={now}
+              />
             ))}
           </div>
           {options.showAiAdvice && (

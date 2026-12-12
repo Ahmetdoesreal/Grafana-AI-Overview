@@ -13,6 +13,8 @@ export interface QuotaQuery extends DataQuery {
   provider: ProviderName | 'all';
   /** Group id or name to keep (e.g. an Antigravity model group); empty keeps all. Supports dashboard variables. */
   group?: string;
+  /** Per-provider overrides for this query, in whole minutes. */
+  refreshMinutes?: Partial<Record<ProviderName, number>>;
 }
 
 export const DEFAULT_QUERY: Partial<QuotaQuery> = {
@@ -67,6 +69,7 @@ export interface ProviderSnapshot {
   lastSuccessAt: string | null;
   refreshIntervalSeconds: number;
   plan: string | null;
+  cliVersion?: string | null;
   groups: QuotaGroup[];
 }
 

@@ -25,6 +25,7 @@ export function snapshotsToFrame(refId: string, snapshots: ProviderSnapshot[], g
       status: s.status,
       error: s.error,
       plan: s.plan,
+      cliVersion: s.cliVersion,
       lastSuccessAt: time(s.lastSuccessAt),
       refreshIntervalSeconds: s.refreshIntervalSeconds,
     };
@@ -76,6 +77,7 @@ export function snapshotsToFrame(refId: string, snapshots: ProviderSnapshot[], g
       col('status', FieldType.string),
       col('error', FieldType.string),
       col('plan', FieldType.string),
+      col('cliVersion', FieldType.string),
       col('lastSuccessAt', FieldType.time),
       col('refreshIntervalSeconds', FieldType.number, 's'),
       col('averageRatePerHour', FieldType.number),

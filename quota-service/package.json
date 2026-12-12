@@ -5,7 +5,7 @@
   "description": "Local service that reads Claude, Codex and Antigravity quota from their CLIs for the Grafana AI quota monitor",
   "type": "module",
   "engines": {
-    "node": ">=22.5"
+    "node": ">=24"
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",

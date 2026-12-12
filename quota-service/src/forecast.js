@@ -17,7 +17,10 @@ export function forecastWindow(window, previous = [], now = new Date()) {
   }
   const nowMs = now.getTime();
   const resetMs = Date.parse(window.resetsAt);
-  const msToReset = Math.max(0, resetMs - nowMs);
+  if (!Number.isFinite(resetMs) || resetMs <= nowMs) {
+    return null;
+  }
+  const msToReset = resetMs - nowMs;
   const elapsedMs = window.windowMinutes * 60000 - msToReset;
   const used = window.usedPercent;
   const remaining = Math.max(0, 100 - used);

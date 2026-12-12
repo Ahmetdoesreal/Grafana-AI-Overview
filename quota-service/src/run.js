@@ -25,7 +25,13 @@ export function runCommand(cmd, args, { input, timeoutMs = 20000, until, cwd, en
 
     const timer = setTimeout(() => finish(new Error(`${cmd} timed out after ${timeoutMs} ms`)), timeoutMs);
 
-    child.on('error', (err) => finish(new Error(`${cmd} could not start: ${err.message}`)));
+    child.on('error', (err) => finish(new Error(`${cmd} could not start: ${err.message}`, { cause: err })));
+    child.stdin.on('error', (err) => {
+      // An older CLI may exit before reading stdin. The close handler reports its actual error.
+      if (err.code !== 'EPIPE') {
+        finish(err);
+      }
+    });
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
       if (until) {

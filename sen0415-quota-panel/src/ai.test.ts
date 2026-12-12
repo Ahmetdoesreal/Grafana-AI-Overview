@@ -57,11 +57,18 @@ describe('buildAdvicePrompt', () => {
 
   it('includes used %, time to reset, pace and forecast', () => {
     expect(text).toContain('ChatGPT / Codex, plan: plus');
-    expect(text).toContain('Haftalık: %52 kullanıldı, sıfırlanmaya 3 g, hız saatte %0.7, tahmin:');
+    expect(text).toContain('Haftalık: %52 kullanıldı, Sıfırlanmaya 3 g, hız saatte %0.7, tahmin:');
     expect(text).toContain('civarı biter');
   });
 
   it('labels groups and unavailable windows', () => {
     expect(text).toContain('[Claude/GPT] 5 saatlik: Bu planda yok');
+  });
+
+  it('marks expired data as a previous reading and leaves out its forecast', () => {
+    const afterReset = buildAdvicePrompt(providers, now + 4 * 86400000);
+    expect(afterReset).toContain('Haftalık: son ölçümde %52 kullanıldı, Sıfırlanma saati geçti, yeni ölçüm bekleniyor');
+    expect(afterReset).not.toContain('hız saatte');
+    expect(afterReset).not.toContain('tahmin:');
   });
 });

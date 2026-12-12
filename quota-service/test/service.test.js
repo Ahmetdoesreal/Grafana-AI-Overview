@@ -44,6 +44,11 @@ test('forecast: unavailable window has no forecast', () => {
   assert.equal(forecastWindow({ id: 'weekly', availability: 'not_in_plan' }), null);
 });
 
+test('forecast: a window whose last reset time has passed has no forecast', () => {
+  const now = new Date('2026-12-11T06:05:00Z');
+  assert.equal(forecastWindow(reading(66).groups[0].windows[0], [], now), null);
+});
+
 test('cache: refreshes only after its interval and shares one in-flight run', async () => {
   let t = Date.parse('2026-12-11T05:00:00Z');
   let calls = 0;
@@ -124,6 +129,45 @@ test('http: /api/usage returns providers with forecasts, CORS only for allowed o
 
     const bad = await fetch(`${base}/api/usage?provider=nope`);
     assert.equal(bad.status, 400);
+  } finally {
+    server.close();
+  }
+});
+
+test('http: a query can change one provider’s refresh interval without changing the defaults', async () => {
+  let time = Date.parse('2026-12-11T05:00:00Z');
+  let claudeReads = 0;
+  let codexReads = 0;
+  const cache = new ProviderCache({
+    now: () => new Date(time),
+    providers: {
+      claude: { ttlMs: 900000, read: async () => reading(++claudeReads) },
+      codex: { ttlMs: 300000, read: async () => reading(++codexReads) },
+    },
+  });
+  const server = createApp({ cache, allowedOrigins: [] }).listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const url = `http://127.0.0.1:${server.address().port}/api/usage`;
+
+  try {
+    await (await fetch(url)).json();
+    time += 2 * 60000;
+    const overrides = await (await fetch(`${url}?provider=claude&refreshMinutes=2`)).json();
+    assert.equal(overrides.providers[0].refreshIntervalSeconds, 120);
+    assert.equal(claudeReads, 2);
+    assert.equal(codexReads, 1);
+
+    time += 2 * 60000;
+    const defaults = await (await fetch(url)).json();
+    assert.deepEqual(defaults.providers.map((provider) => provider.refreshIntervalSeconds), [900, 300]);
+    assert.equal(claudeReads, 2);
+    assert.equal(codexReads, 1);
+
+    for (const query of ['provider=claude&refreshMinutes=0', 'provider=claude&refreshMinutes=2.5', 'refreshMinutes=5']) {
+      const invalid = await fetch(`${url}?${query}`);
+      assert.equal(invalid.status, 400);
+      await invalid.text();
+    }
   } finally {
     server.close();
   }

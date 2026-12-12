@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { css, cx } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
-import { RadioButtonGroup, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
+import { Field, MultiCombobox, RadioButtonGroup, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 import { QuotaOptions } from '../types';
-import { formatClock, formatDuration, GroupView, ProviderView, WindowView, windowMessage } from '../model';
+import { formatClock, formatDuration, formatResetStatus, GroupView, ProviderView, WindowView, windowMessage } from '../model';
 
 interface Props {
   provider: ProviderView;
@@ -37,6 +37,16 @@ const getStyles = (theme: GrafanaTheme2) => ({
     font-size: ${theme.typography.bodySmall.fontSize};
     color: ${theme.colors.text.secondary};
     text-transform: uppercase;
+  `,
+  group: css`
+    display: flex;
+    flex-direction: column;
+    gap: ${theme.spacing(1)};
+  `,
+  groupTitle: css`
+    margin: 0;
+    font-size: ${theme.typography.bodySmall.fontSize};
+    font-weight: ${theme.typography.fontWeightMedium};
   `,
   window: css`
     display: flex;
@@ -107,10 +117,15 @@ function pickGroup(provider: ProviderView, selected: string | null, fallback: st
 
 export const ProviderCard: React.FC<Props> = ({ provider, options, now }) => {
   const styles = useStyles2(getStyles);
-  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
-  const fallback = provider.provider === 'antigravity' ? options.defaultAntigravityGroup ?? '' : '';
-  const group = pickGroup(provider, selectedGroup, fallback);
-  const showSelector = provider.provider === 'antigravity' ? provider.groups.length > 0 : provider.groups.length > 1;
+  const groupInputId = useId();
+  const [selectedGroups, setSelectedGroups] = useState<string[] | null>(null);
+  const isAntigravity = provider.provider === 'antigravity';
+  const fallback = isAntigravity ? options.defaultAntigravityGroup ?? '' : '';
+  const defaultGroup = pickGroup(provider, isAntigravity ? null : selectedGroups?.[0] ?? null, fallback);
+  const visibleGroups = isAntigravity && selectedGroups !== null
+    ? provider.groups.filter((g) => selectedGroups.includes(g.id))
+    : defaultGroup ? [defaultGroup] : [];
+  const groupOptions = provider.groups.map((g) => ({ label: g.name, value: g.id }));
 
   return (
     <section className={styles.card} data-testid={`quota-card-${provider.provider}`} aria-label={provider.title}>
@@ -119,32 +134,51 @@ export const ProviderCard: React.FC<Props> = ({ provider, options, now }) => {
         {provider.plan && <span className={styles.plan}>{provider.plan}</span>}
       </div>
 
-      {showSelector && group && (
+      {isAntigravity && groupOptions.length > 0 && (
+        <Field label="Model grupları" htmlFor={groupInputId} noMargin>
+          <MultiCombobox
+            id={groupInputId}
+            placeholder="Model grubu seçin"
+            options={groupOptions}
+            value={visibleGroups.map((g) => g.id)}
+            onChange={(values) => setSelectedGroups(values.map((value) => value.value))}
+          />
+        </Field>
+      )}
+      {!isAntigravity && groupOptions.length > 1 && defaultGroup && (
         <RadioButtonGroup
           size="sm"
-          options={provider.groups.map((g) => ({ label: g.name, value: g.id }))}
-          value={group.id}
-          onChange={setSelectedGroup}
+          options={groupOptions}
+          value={defaultGroup.id}
+          onChange={(id) => setSelectedGroups([id])}
         />
       )}
 
-      {group ? (
-        group.windows.map((w) => <WindowRow key={w.id} window={w} options={options} now={now} />)
-      ) : (
-        <div className={styles.muted}>Veri alınamadı</div>
+      {visibleGroups.map((group) => (
+        <div key={group.id} className={styles.group} role="group" aria-label={group.name}>
+          {visibleGroups.length > 1 && <h4 className={styles.groupTitle}>{group.name}</h4>}
+          {group.windows.map((w) => <WindowRow key={w.id} window={w} options={options} now={now} />)}
+        </div>
+      ))}
+      {visibleGroups.length === 0 && !provider.error && (
+        <div className={styles.muted}>
+          {provider.groups.length > 0 ? 'Gösterilecek model grubu seçin' :
+            provider.status === 'pending' ? 'Kota okunuyor…' : 'Veri alınamadı'}
+        </div>
       )}
 
-      {provider.status === 'error' && provider.error && <div className={styles.error}>{provider.error}</div>}
+      {(provider.status === 'error' || provider.status === 'stale') && provider.error && (
+        <div className={styles.error}>{provider.error}</div>
+      )}
       {provider.status === 'missing' && <div className={styles.muted}>Sorgu bu sağlayıcıyı içermiyor</div>}
 
       <div className={styles.footer}>
         {provider.lastSuccessAt ? (
           <>
             Son başarılı güncelleme: {formatClock(provider.lastSuccessAt, now)}
+            {provider.status === 'ok' && provider.cliVersion && <span> · CLI {provider.cliVersion}</span>}
             {provider.status === 'stale' && (
-              <Tooltip content={provider.error ?? 'Son sorgu başarısız oldu'}>
-                <span className={styles.stale}> · güncel değil ({formatDuration(now - provider.lastSuccessAt)} önce)</span>
-              </Tooltip>
+              <span className={styles.stale}> · güncel değil ({formatDuration(now - provider.lastSuccessAt)} önce)</span>
             )}
           </>
         ) : (
@@ -172,6 +206,7 @@ const WindowRow: React.FC<{ window: WindowView; options: QuotaOptions; now: numb
   }
 
   const used = Math.min(100, Math.max(0, w.usedPercent ?? 0));
+  const resetExpired = w.resetsAt !== null && w.resetsAt <= now;
   const shown = options.displayMode === 'remaining' ? 100 - used : used;
   const color =
     used >= options.criticalThreshold
@@ -195,17 +230,18 @@ const WindowRow: React.FC<{ window: WindowView; options: QuotaOptions; now: numb
           %{Math.round(shown * 10) / 10} {options.displayMode === 'remaining' ? 'kaldı' : 'kullanıldı'}
         </span>
       </div>
-      <Tooltip content={rateText || 'Hız bilgisi yok'}>
+      <Tooltip content={resetExpired ? 'Son ölçüm önceki kota penceresine ait' : rateText || 'Hız bilgisi yok'}>
         <div className={styles.track} role="meter" aria-valuenow={used} aria-valuemin={0} aria-valuemax={100} aria-label={w.title}>
           <div className={styles.fill} style={{ width: `${shown}%`, background: color }} />
         </div>
       </Tooltip>
-      {w.resetsAt && (
-        <div className={styles.meta}>
-          Sıfırlanma: {formatDuration(w.resetsAt - now)} sonra ({formatClock(w.resetsAt, now)})
+      {w.resetsAt !== null && (
+        <div className={cx(styles.meta, resetExpired && styles.warn)}>
+          {formatResetStatus(w.resetsAt, now)} ({formatClock(w.resetsAt, now)})
+          {resetExpired && ' · Yeni ölçüm bekleniyor'}
         </div>
       )}
-      {options.showForecast && w.willExhaustBeforeReset !== null && w.usedPercent !== null && (
+      {options.showForecast && !resetExpired && w.willExhaustBeforeReset !== null && w.usedPercent !== null && (
         <div className={cx(styles.meta, w.willExhaustBeforeReset ? styles.warn : styles.ok)}>
           {w.willExhaustBeforeReset && w.exhaustsAt
             ? `Bu hızla ${formatClock(w.exhaustsAt, now)} civarı biter`

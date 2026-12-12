@@ -1,19 +1,24 @@
 import {
   CoreApp,
+  DataFrame,
+  DataQueryError,
   DataQueryRequest,
   DataQueryResponse,
   DataSourceApi,
   DataSourceInstanceSettings,
+  LoadingState,
   MetricFindValue,
   TestDataSourceResponse,
 } from '@grafana/data';
 import { getTemplateSrv } from '@grafana/runtime';
+import { Observable } from 'rxjs';
 
 import { historyToFrames, snapshotsToFrame } from './transform';
 import {
   DEFAULT_QUERY,
   DEFAULT_SERVICE_URL,
   HistoryResponse,
+  ProviderSnapshot,
   PROVIDERS,
   QuotaDataSourceOptions,
   QuotaQuery,
@@ -37,10 +42,10 @@ export class DataSource extends DataSourceApi<QuotaQuery, QuotaDataSourceOptions
     return DEFAULT_QUERY;
   }
 
-  async getJson<T>(path: string): Promise<T> {
+  async getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     let res: Response;
     try {
-      res = await fetch(`${this.serviceUrl}${path}`);
+      res = await fetch(`${this.serviceUrl}${path}`, { signal });
     } catch {
       throw new Error(`Kota servisine ulaşılamadı (${this.serviceUrl}). Servisi "cd quota-service && npm start" ile başlatın.`);
     }
@@ -51,29 +56,81 @@ export class DataSource extends DataSourceApi<QuotaQuery, QuotaDataSourceOptions
     return body as T;
   }
 
-  async query(options: DataQueryRequest<QuotaQuery>): Promise<DataQueryResponse> {
+  query(options: DataQueryRequest<QuotaQuery>): Observable<DataQueryResponse> {
     const templateSrv = getTemplateSrv();
     const targets = options.targets.filter((t) => !t.hide);
     const from = options.range.from.valueOf();
     const to = options.range.to.valueOf();
 
-    const data = await Promise.all(
-      targets.map(async (target) => {
+    return new Observable((subscriber) => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      const batches = targets.map((target) => {
         const q = { ...DEFAULT_QUERY, ...target } as QuotaQuery;
         const group = templateSrv.replace(q.group ?? '', options.scopedVars);
-        const providerParam = q.provider && q.provider !== 'all' ? `provider=${q.provider}` : '';
+        const provider = q.provider === 'all' ? undefined : q.provider;
 
         if (q.kind === 'history') {
           const hours = Math.max(1, Math.ceil((Date.now() - from) / 3600000));
-          const body = await this.getJson<HistoryResponse>(`/api/history?hours=${hours}${providerParam ? `&${providerParam}` : ''}`);
-          return historyToFrames(target.refId, body.readings, from, to, group);
+          const filter = provider ? `&provider=${provider}` : '';
+          let frames: DataFrame[] = [];
+          const read = async () => {
+            const body = await this.getJson<HistoryResponse>(`/api/history?hours=${hours}${filter}`, signal);
+            frames = historyToFrames(target.refId, body.readings, from, to, group);
+          };
+          return { refId: target.refId, reads: [read], data: () => frames };
         }
-        const body = await this.getJson<UsageResponse>(`/api/usage${providerParam ? `?${providerParam}` : ''}`);
-        return [snapshotsToFrame(target.refId, body.providers, group)];
-      })
-    );
 
-    return { data: data.flat() };
+        const providers = provider ? [provider] : PROVIDERS;
+        const snapshots: ProviderSnapshot[][] = [];
+        const reads = providers.map((name, index) => async () => {
+          const params = new URLSearchParams({ provider: name });
+          const refresh = q.refreshMinutes?.[name];
+          if (refresh !== undefined) {
+            params.set('refreshMinutes', String(refresh));
+          }
+          const body = await this.getJson<UsageResponse>(`/api/usage?${params}`, signal);
+          snapshots[index] = body.providers;
+        });
+        const data = () => snapshots.length ? [snapshotsToFrame(target.refId, snapshots.flat(), group)] : [];
+        return { refId: target.refId, reads, data };
+      });
+      const errors: DataQueryError[] = [];
+      let pending = batches.reduce((count, batch) => count + batch.reads.length, 0);
+
+      const publish = () => {
+        subscriber.next({
+          key: 'quota',
+          data: batches.flatMap((batch) => batch.data()),
+          errors: [...errors],
+          state: pending ? LoadingState.Streaming : LoadingState.Done,
+        });
+        if (!pending) {
+          subscriber.complete();
+        }
+      };
+
+      if (!pending) {
+        publish();
+      }
+
+      batches.forEach(({ refId, reads }) => {
+        reads.forEach((read) => {
+          void read()
+            .catch((error) => {
+              errors.push({ refId, message: error instanceof Error ? error.message : String(error) });
+            })
+            .finally(() => {
+              pending--;
+              if (!subscriber.closed) {
+                publish();
+              }
+            });
+        });
+      });
+
+      return () => controller.abort();
+    });
   }
 
   /**
