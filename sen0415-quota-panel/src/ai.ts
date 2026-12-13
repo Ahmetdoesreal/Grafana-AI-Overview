@@ -1,4 +1,4 @@
-import { formatClock, formatDuration, formatResetStatus, ProviderView, windowMessage } from './model';
+import { formatClock, formatDuration, formatResetStatus, ProviderView, WindowView, windowMessage } from './model';
 
 export type AiBackend = 'codex' | 'ollama';
 
@@ -16,53 +16,62 @@ export interface AdviceResult {
   cached: boolean;
 }
 
-/**
- * Build the question for the model from the data this panel received from Grafana.
- * Only what the cards show goes in: used %, time to reset, pace and the forecast.
- */
-export function buildAdvicePrompt(providers: ProviderView[], now: number): string {
-  const lines: string[] = [`Şu an: ${formatClock(now, now + 86400000)} (yerel saat)`, ''];
+function providerSummary(provider: ProviderView, now: number): string {
+  const parts = [provider.title];
+  if (provider.plan) {
+    parts.push(`plan: ${provider.plan}`);
+  }
+  if (provider.status === 'stale' && provider.lastSuccessAt) {
+    parts.push(`veri ${formatDuration(now - provider.lastSuccessAt)} önceki`);
+  }
+  return parts.join(', ');
+}
 
-  for (const p of providers) {
-    const head = [`${p.title}`];
-    if (p.plan) {
-      head.push(`plan: ${p.plan}`);
-    }
-    if (p.status === 'stale' && p.lastSuccessAt) {
-      head.push(`veri ${formatDuration(now - p.lastSuccessAt)} önceki`);
-    }
-    if (p.status === 'error' || p.status === 'missing' || p.groups.length === 0) {
-      lines.push(`${head.join(', ')}: veri alınamadı`);
+function windowSummary(quota: WindowView, now: number): string {
+  const message = windowMessage(quota);
+  if (message) {
+    return message;
+  }
+
+  const usage = `%${quota.usedPercent} kullanıldı`;
+  if (quota.resetsAt !== null && quota.resetsAt <= now) {
+    return `son ölçümde ${usage}, ${formatResetStatus(quota.resetsAt, now)}, yeni ölçüm bekleniyor`;
+  }
+
+  const parts = [usage];
+  if (quota.resetsAt !== null) {
+    parts.push(formatResetStatus(quota.resetsAt, now));
+  }
+
+  const rate = quota.recentRatePerHour ?? quota.averageRatePerHour;
+  if (rate !== null) {
+    parts.push(`hız saatte %${rate}`);
+  }
+  if (quota.willExhaustBeforeReset && quota.exhaustsAt) {
+    parts.push(`tahmin: ${formatClock(quota.exhaustsAt, now)} civarı biter`);
+  } else if (quota.willExhaustBeforeReset === false) {
+    parts.push('tahmin: sıfırlanmaya kadar yeter');
+  }
+  return parts.join(', ');
+}
+
+/** Build the AI question from the current quota table, without sending raw CLI output. */
+export function buildAdvicePrompt(providers: ProviderView[], now: number): string {
+  const lines = [`Şu an: ${formatClock(now)} (yerel saat)`, ''];
+
+  for (const provider of providers) {
+    const header = providerSummary(provider, now);
+    if (provider.status === 'error' || provider.status === 'missing' || provider.groups.length === 0) {
+      lines.push(`${header}: veri alınamadı`);
       continue;
     }
-    lines.push(head.join(', '));
 
-    for (const g of p.groups) {
-      const prefix = p.groups.length > 1 || p.provider === 'antigravity' ? `  [${g.name}] ` : '  ';
-      for (const w of g.windows) {
-        const msg = windowMessage(w);
-        if (msg) {
-          lines.push(`${prefix}${w.title}: ${msg}`);
-          continue;
-        }
-        const parts = [`%${w.usedPercent} kullanıldı`];
-        if (w.resetsAt !== null) {
-          if (w.resetsAt <= now) {
-            lines.push(`${prefix}${w.title}: son ölçümde ${parts[0]}, ${formatResetStatus(w.resetsAt, now)}, yeni ölçüm bekleniyor`);
-            continue;
-          }
-          parts.push(formatResetStatus(w.resetsAt, now));
-        }
-        const rate = w.recentRatePerHour ?? w.averageRatePerHour;
-        if (rate !== null) {
-          parts.push(`hız saatte %${rate}`);
-        }
-        if (w.willExhaustBeforeReset && w.exhaustsAt) {
-          parts.push(`tahmin: ${formatClock(w.exhaustsAt, now)} civarı biter`);
-        } else if (w.willExhaustBeforeReset === false) {
-          parts.push('tahmin: sıfırlanmaya kadar yeter');
-        }
-        lines.push(`${prefix}${w.title}: ${parts.join(', ')}`);
+    lines.push(header);
+    const showGroup = provider.groups.length > 1 || provider.provider === 'antigravity';
+    for (const group of provider.groups) {
+      const prefix = showGroup ? `  [${group.name}] ` : '  ';
+      for (const quota of group.windows) {
+        lines.push(`${prefix}${quota.title}: ${windowSummary(quota, now)}`);
       }
     }
   }
@@ -71,9 +80,9 @@ export function buildAdvicePrompt(providers: ProviderView[], now: number): strin
 
 /** POST the question to the quota-service, which hands it to Codex or Ollama. */
 export async function requestAdvice(serviceUrl: string, prompt: string, backend: AiBackend): Promise<AdviceResult> {
-  let res: Response;
+  let response: Response;
   try {
-    res = await fetch(`${serviceUrl.replace(/\/+$/, '')}/api/ai/advise`, {
+    response = await fetch(`${serviceUrl.replace(/\/+$/, '')}/api/ai/advise`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, backend }),
@@ -81,9 +90,9 @@ export async function requestAdvice(serviceUrl: string, prompt: string, backend:
   } catch {
     throw new Error(`Kota servisine ulaşılamadı (${serviceUrl})`);
   }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(body.error ?? `Servis ${res.status} döndürdü`);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body.error ?? `Servis ${response.status} döndürdü`);
   }
   return body as AdviceResult;
 }

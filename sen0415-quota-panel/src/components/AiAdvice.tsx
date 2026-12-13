@@ -41,22 +41,31 @@ const getStyles = (theme: GrafanaTheme2) => ({
   `,
 });
 
-/**
- * "Yorumla": the panel turns its quota data into a question and asks an AI model what to do.
- * With the Codex backend, the advice itself spends a little of the Codex quota shown above.
- */
+function adviceDetails(result: AdviceResult, now: number): string {
+  const { backend, model, createdAt, cached, durationMs } = result;
+  const parts = [AI_BACKEND_LABELS[backend as AiBackend] ?? backend];
+  if (model && model !== backend) {
+    parts.push(model);
+  }
+  parts.push(formatClock(Date.parse(createdAt), now));
+  parts.push(cached ? 'önbellekten' : `${(durationMs / 1000).toFixed(1)} sn`);
+  return parts.join(' · ');
+}
+
 export const AiAdvice: React.FC<Props> = ({ providers, backend, serviceUrl, now }) => {
   const styles = useStyles2(getStyles);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AdviceResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const hasData = providers.some((p) => p.groups.length > 0);
+  const hasData = providers.some((provider) => provider.groups.length > 0);
 
   const ask = async () => {
     setLoading(true);
     setError(null);
     try {
-      setResult(await requestAdvice(serviceUrl, buildAdvicePrompt(providers, Date.now()), backend));
+      const prompt = buildAdvicePrompt(providers, Date.now());
+      const advice = await requestAdvice(serviceUrl, prompt, backend);
+      setResult(advice);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -69,7 +78,13 @@ export const AiAdvice: React.FC<Props> = ({ providers, backend, serviceUrl, now 
   return (
     <div className={styles.box} data-testid="ai-advice">
       <div className={styles.row}>
-        <Button size="sm" icon={loading ? 'spinner' : 'ai'} onClick={ask} disabled={loading || !hasData} variant="secondary">
+        <Button
+          size="sm"
+          icon={loading ? 'spinner' : 'ai'}
+          onClick={ask}
+          disabled={loading || !hasData}
+          variant="secondary"
+        >
           {loading ? `${label} düşünüyor…` : `Yorumla (${label}'e sor)`}
         </Button>
         <span className={styles.hint}>
@@ -84,12 +99,7 @@ export const AiAdvice: React.FC<Props> = ({ providers, backend, serviceUrl, now 
           <div className={styles.answer} data-testid="ai-advice-answer">
             {result.text}
           </div>
-          <div className={styles.hint}>
-            {AI_BACKEND_LABELS[result.backend as AiBackend] ?? result.backend}
-            {result.model && result.model !== result.backend ? ` · ${result.model}` : ''} ·{' '}
-            {formatClock(Date.parse(result.createdAt), now)}
-            {result.cached ? ' · önbellekten' : ` · ${(result.durationMs / 1000).toFixed(1)} sn`}
-          </div>
+          <div className={styles.hint}>{adviceDetails(result, now)}</div>
         </>
       )}
     </div>

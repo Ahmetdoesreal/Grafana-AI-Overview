@@ -1,4 +1,10 @@
-import { DataQueryRequest, DataQueryResponse, DataSourceInstanceSettings, LoadingState } from '@grafana/data';
+import {
+  DataFrame,
+  DataQueryRequest,
+  DataQueryResponse,
+  DataSourceInstanceSettings,
+  LoadingState,
+} from '@grafana/data';
 import { DataSource } from './datasource';
 import { ProviderName, QuotaDataSourceOptions, QuotaQuery, UsageResponse } from './types';
 
@@ -9,17 +15,24 @@ jest.mock('@grafana/runtime', () => ({
 function usage(provider: ProviderName): UsageResponse {
   return {
     generatedAt: '2026-12-11T12:00:00Z',
-    providers: [{
-      provider,
-      status: 'ok',
-      error: null,
-      lastAttemptAt: null,
-      lastSuccessAt: null,
-      refreshIntervalSeconds: 300,
-      plan: null,
-      groups: [],
-    }],
+    providers: [
+      {
+        provider,
+        status: 'ok',
+        error: null,
+        lastAttemptAt: null,
+        lastSuccessAt: null,
+        refreshIntervalSeconds: 300,
+        plan: null,
+        groups: [],
+      },
+    ],
   };
+}
+
+function providerNames(result: DataQueryResponse) {
+  const frame: DataFrame = result.data[0];
+  return frame.fields.find((field) => field.name === 'provider')?.values;
 }
 
 function deferred<T>() {
@@ -57,8 +70,7 @@ test('publishes ready providers together while a slow provider is still reading'
   try {
     const partial = await ready.promise;
     expect(partial.state).toBe(LoadingState.Streaming);
-    expect(partial.data[0].fields.find((field: { name: string }) => field.name === 'provider').values)
-      .toEqual(['codex', 'antigravity']);
+    expect(providerNames(partial)).toEqual(['codex', 'antigravity']);
     expect(getJson).toHaveBeenCalledTimes(3);
     expect(getJson).toHaveBeenCalledWith('/api/usage?provider=claude', expect.any(AbortSignal));
     expect(getJson).toHaveBeenCalledWith('/api/usage?provider=codex&refreshMinutes=9', expect.any(AbortSignal));
@@ -67,8 +79,7 @@ test('publishes ready providers together while a slow provider is still reading'
     claude.resolve(usage('claude'));
     const final = await done.promise;
     expect(final.data).toHaveLength(1);
-    expect(final.data[0].fields.find((field: { name: string }) => field.name === 'provider').values)
-      .toEqual(['claude', 'codex', 'antigravity']);
+    expect(providerNames(final)).toEqual(['claude', 'codex', 'antigravity']);
   } finally {
     subscription.unsubscribe();
   }

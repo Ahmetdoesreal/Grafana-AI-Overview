@@ -1,5 +1,17 @@
 import { runCommand } from './run.js';
 
+function isBelowMinimum(version, minimum) {
+  const parts = version.split('-')[0].split('.').map(Number);
+  const required = minimum.split('.').map(Number);
+  for (const [index, part] of parts.entries()) {
+    if (part !== required[index]) {
+      return part < required[index];
+    }
+  }
+  // A prerelease sorts below the stable version with the same numbers.
+  return version.includes('-');
+}
+
 /** Check the CLI on the worker's PATH before using it to read quota. */
 export async function checkCli(command, { minimum, run = runCommand } = {}) {
   let output;
@@ -12,17 +24,12 @@ export async function checkCli(command, { minimum, run = runCommand } = {}) {
     throw new Error(`${command} sürümü kontrol edilemedi: ${error.message}`, { cause: error });
   }
 
-  const version = output.match(/\bv?(\d+\.\d+\.\d+)(?:-[\w.-]+)?\b/)?.[0]?.replace(/^v/, '');
+  const version = output.match(/\bv?(\d+\.\d+\.\d+(?:-[\w.-]+)?)\b/)?.[1];
   if (!version) {
     throw new Error(`${command} --version çıktısından sürüm okunamadı.`);
   }
-  if (minimum) {
-    const parts = version.split('-')[0].split('.').map(Number);
-    const minimumParts = minimum.split('.').map(Number);
-    const difference = parts.findIndex((part, index) => part !== minimumParts[index]);
-    if (difference >= 0 ? parts[difference] < minimumParts[difference] : version.includes('-')) {
-      throw new Error(`${command} ${version} bu kota komutunu desteklemiyor. ${minimum} veya daha yeni bir sürüm gerekiyor.`);
-    }
+  if (minimum && isBelowMinimum(version, minimum)) {
+    throw new Error(`${command} ${version} bu kota komutunu desteklemiyor. ${minimum} veya daha yeni bir sürüm gerekiyor.`);
   }
   return version;
 }

@@ -58,7 +58,13 @@ export async function askCodex(prompt, { timeoutMs = 90000 } = {}) {
 }
 
 /** Ask a local Ollama model through its HTTP API. */
-export async function askOllama(prompt, { url = 'http://127.0.0.1:11434', model = 'qwen2.5:3b', timeoutMs = 90000, fetchImpl = fetch } = {}) {
+export async function askOllama(prompt, options = {}) {
+  const {
+    url = 'http://127.0.0.1:11434',
+    model = 'qwen2.5:3b',
+    timeoutMs = 90000,
+    fetchImpl = fetch,
+  } = options;
   let res;
   try {
     res = await fetchImpl(`${url.replace(/\/+$/, '')}/api/generate`, {
@@ -81,6 +87,16 @@ export async function askOllama(prompt, { url = 'http://127.0.0.1:11434', model 
   return { text, model: body.model ?? model };
 }
 
+function validatePrompt(panelText) {
+  if (typeof panelText !== 'string' || !panelText.trim()) {
+    throw Object.assign(new Error('prompt is required'), { status: 400 });
+  }
+  if (panelText.length > MAX_PROMPT_CHARS) {
+    const message = `prompt is longer than ${MAX_PROMPT_CHARS} characters`;
+    throw Object.assign(new Error(message), { status: 400 });
+  }
+}
+
 /**
  * Advice endpoint logic: picks the backend, answers repeated identical questions from a short
  * cache, and lets only one question per backend run at a time (each one spends real quota).
@@ -92,7 +108,7 @@ export class Advisor {
     this.cacheMs = cacheMs;
     this.now = now;
     this.cache = new Map(); // key -> { at, result }
-    this.inflight = new Map(); // backend -> Promise
+    this.busyBackends = new Set();
   }
 
   names() {
@@ -100,15 +116,11 @@ export class Advisor {
   }
 
   async advise(panelText, backend = this.defaultBackend) {
-    if (typeof panelText !== 'string' || !panelText.trim()) {
-      throw Object.assign(new Error('prompt is required'), { status: 400 });
-    }
-    if (panelText.length > MAX_PROMPT_CHARS) {
-      throw Object.assign(new Error(`prompt is longer than ${MAX_PROMPT_CHARS} characters`), { status: 400 });
-    }
+    validatePrompt(panelText);
     const ask = this.backends[backend];
-    if (!ask) {
-      throw Object.assign(new Error(`Unknown AI backend: ${backend}. Available: ${this.names().join(', ')}`), { status: 400 });
+    if (!Object.hasOwn(this.backends, backend) || !ask) {
+      const message = `Unknown AI backend: ${backend}. Available: ${this.names().join(', ')}`;
+      throw Object.assign(new Error(message), { status: 400 });
     }
 
     const key = `${backend}\n${panelText}`;
@@ -116,25 +128,28 @@ export class Advisor {
     if (cached && this.now() - cached.at < this.cacheMs) {
       return { ...cached.result, cached: true };
     }
-    if (this.inflight.has(backend)) {
-      throw Object.assign(new Error(`${backend} is already answering a question; try again in a moment`), { status: 429 });
+    if (this.busyBackends.has(backend)) {
+      const message = `${backend} is already answering a question; try again in a moment`;
+      throw Object.assign(new Error(message), { status: 429 });
     }
 
     const started = this.now();
-    const run = ask(wrapPrompt(panelText))
-      .then(({ text, model }) => ({
+    this.busyBackends.add(backend);
+    try {
+      const { text, model } = await ask(wrapPrompt(panelText));
+      const finished = this.now();
+      const result = {
         backend,
         model,
         text,
-        createdAt: new Date(this.now()).toISOString(),
-        durationMs: this.now() - started,
+        createdAt: new Date(finished).toISOString(),
+        durationMs: finished - started,
         cached: false,
-      }))
-      .finally(() => this.inflight.delete(backend));
-    this.inflight.set(backend, run);
-
-    const result = await run;
-    this.cache.set(key, { at: this.now(), result });
-    return result;
+      };
+      this.cache.set(key, { at: finished, result });
+      return result;
+    } finally {
+      this.busyBackends.delete(backend);
+    }
   }
 }

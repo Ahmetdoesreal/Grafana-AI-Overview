@@ -1,48 +1,128 @@
 import { createDataFrame, FieldType } from '@grafana/data';
-import { formatDuration, formatResetStatus, framesToProviders, windowMessage, windowTitle } from './model';
+import {
+  formatDuration,
+  formatResetStatus,
+  framesToProviders,
+  visibleGroups,
+  windowMessage,
+  windowTitle,
+} from './model';
 
 const table = (rows: Array<Record<string, unknown>>) => {
   const names = [
-    'provider', 'group', 'groupId', 'groupDescription', 'window', 'label', 'availability', 'usedPercent', 'resetsAt',
-    'status', 'error', 'plan', 'cliVersion', 'lastSuccessAt', 'refreshIntervalSeconds', 'averageRatePerHour',
-    'recentRatePerHour', 'forecastBasis', 'exhaustsAt', 'willExhaustBeforeReset',
+    'provider',
+    'group',
+    'groupId',
+    'groupDescription',
+    'window',
+    'label',
+    'availability',
+    'usedPercent',
+    'resetsAt',
+    'status',
+    'error',
+    'plan',
+    'cliVersion',
+    'lastSuccessAt',
+    'refreshIntervalSeconds',
+    'averageRatePerHour',
+    'recentRatePerHour',
+    'forecastBasis',
+    'exhaustsAt',
+    'willExhaustBeforeReset',
   ];
   return createDataFrame({
     name: 'quota',
-    fields: names.map((name) => ({ name, type: FieldType.other, values: rows.map((r) => r[name] ?? null) })),
+    fields: names.map((name) => ({ name, type: FieldType.other, values: rows.map((values) => values[name] ?? null) })),
   });
 };
 
-const row = (o: Record<string, unknown>) => ({ status: 'ok', availability: 'ok', lastSuccessAt: 1000, ...o });
+const row = (values: Record<string, unknown>) => ({ status: 'ok', availability: 'ok', lastSuccessAt: 1000, ...values });
 
 describe('framesToProviders', () => {
   it('builds one view per provider in a fixed order, with groups and sorted windows', () => {
     const views = framesToProviders([
       table([
-        row({ provider: 'antigravity', groupId: 'gemini-models', group: 'Gemini Models', groupDescription: 'Models within this group: Gemini 4 Hydrogen', window: 'weekly', usedPercent: 31.4, cliVersion: '1.5.29' }),
-        row({ provider: 'antigravity', groupId: 'gemini-models', group: 'Gemini Models', window: '5h', usedPercent: 0 }),
-        row({ provider: 'codex', groupId: 'codex', group: 'Codex', window: 'weekly', usedPercent: 52, plan: 'plus', willExhaustBeforeReset: true }),
-        row({ provider: 'claude', groupId: 'claude', group: 'Claude', window: 'weekly:fable', label: 'Current week (Fable)', usedPercent: 2 }),
+        row({
+          provider: 'antigravity',
+          groupId: 'gemini-models',
+          group: 'Gemini Models',
+          groupDescription: 'Models within this group: Gemini 4 Hydrogen',
+          window: 'weekly',
+          usedPercent: 31.4,
+          cliVersion: '1.5.29',
+        }),
+        row({
+          provider: 'antigravity',
+          groupId: 'gemini-models',
+          group: 'Gemini Models',
+          window: '5h',
+          usedPercent: 0,
+        }),
+        row({
+          provider: 'codex',
+          groupId: 'codex',
+          group: 'Codex',
+          window: 'weekly',
+          usedPercent: 52,
+          plan: 'plus',
+          willExhaustBeforeReset: true,
+        }),
+        row({
+          provider: 'claude',
+          groupId: 'claude',
+          group: 'Claude',
+          window: 'weekly:fable',
+          label: 'Current week (Fable)',
+          usedPercent: 2,
+        }),
       ]),
     ]);
-    expect(views.map((v) => v.provider)).toEqual(['claude', 'codex', 'antigravity']);
-    expect(views[2].groups[0].windows.map((w) => w.id)).toEqual(['5h', 'weekly']);
-    expect(views[2].groups[0].description).toBe('Models within this group: Gemini 4 Hydrogen');
-    expect(views[2].cliVersion).toBe('1.5.29');
-    expect(views[1].plan).toBe('plus');
-    expect(views[1].groups[0].windows[0].willExhaustBeforeReset).toBe(true);
-    expect(views[0].groups[0].windows[0].title).toBe('Haftalık · Fable');
+    expect(views.map((view) => view.provider)).toEqual(['claude', 'codex', 'antigravity']);
+    const [claude, codex, antigravity] = views;
+    expect(antigravity.groups[0].windows.map((quota) => quota.id)).toEqual(['5h', 'weekly']);
+    expect(antigravity.groups[0].description).toBe('Models within this group: Gemini 4 Hydrogen');
+    expect(antigravity.cliVersion).toBe('1.5.29');
+    expect(codex.plan).toBe('plus');
+    expect(codex.groups[0].windows[0].willExhaustBeforeReset).toBe(true);
+    expect(claude.groups[0].windows[0].title).toBe('Haftalık · Fable');
   });
 
   it('keeps an erroring provider without groups and marks absent providers', () => {
-    const views = framesToProviders([table([row({ provider: 'claude', status: 'error', error: 'not logged in', lastSuccessAt: null })])]);
+    const views = framesToProviders([
+      table([row({ provider: 'claude', status: 'error', error: 'not logged in', lastSuccessAt: null })]),
+    ]);
     expect(views[0]).toMatchObject({ status: 'error', error: 'not logged in', groups: [] });
     expect(views[1].status).toBe('missing');
   });
 
   it('ignores frames that are not the quota table', () => {
     const other = createDataFrame({ fields: [{ name: 'Value', type: FieldType.number, values: [1] }] });
-    expect(framesToProviders([other]).every((v) => v.status === 'missing')).toBe(true);
+    expect(framesToProviders([other]).every((view) => view.status === 'missing')).toBe(true);
+  });
+
+  it('marks only the providers still waiting for a partial response as pending', () => {
+    const partial = table([row({ provider: 'codex', groupId: 'codex', window: '5h', usedPercent: 0 })]);
+    const providers = framesToProviders([partial], 'pending');
+    expect(providers.map((provider) => provider.status)).toEqual(['pending', 'ok', 'pending']);
+    expect(providers[1].groups[0].windows[0].usedPercent).toBe(0);
+  });
+});
+
+describe('visibleGroups', () => {
+  const gemini = { id: 'gemini-models', name: 'Gemini Models', windows: [] };
+  const claude = { id: 'claude-gpt', name: 'Claude/GPT', windows: [] };
+  const antigravity = { ...framesToProviders([])[2], groups: [gemini, claude] };
+
+  it('uses the configured group on first render and respects an explicit empty selection', () => {
+    expect(visibleGroups(antigravity, null, 'claude/gpt')).toEqual([claude]);
+    expect(visibleGroups(antigravity, null, 'unknown')).toEqual([gemini]);
+    expect(visibleGroups(antigravity, [], 'claude-gpt')).toEqual([]);
+  });
+
+  it('keeps selected groups in provider order, ignoring groups no longer available', () => {
+    const selected = ['claude-gpt', 'removed', 'gemini-models'];
+    expect(visibleGroups(antigravity, selected, '')).toEqual([gemini, claude]);
   });
 });
 
@@ -54,7 +134,16 @@ describe('window helpers', () => {
   });
 
   it('distinguishes "not in plan" from "no data"', () => {
-    const base = { id: '5h', title: '', resetsAt: null, averageRatePerHour: null, recentRatePerHour: null, forecastBasis: null, exhaustsAt: null, willExhaustBeforeReset: null };
+    const base = {
+      id: '5h',
+      title: '',
+      resetsAt: null,
+      averageRatePerHour: null,
+      recentRatePerHour: null,
+      forecastBasis: null,
+      exhaustsAt: null,
+      willExhaustBeforeReset: null,
+    };
     expect(windowMessage({ ...base, availability: 'not_in_plan', usedPercent: null })).toBe('Bu planda yok');
     expect(windowMessage({ ...base, availability: 'unknown', usedPercent: null })).toBe('Veri alınamadı');
     expect(windowMessage({ ...base, availability: 'ok', usedPercent: 10 })).toBeNull();

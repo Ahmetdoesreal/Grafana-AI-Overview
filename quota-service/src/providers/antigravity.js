@@ -2,42 +2,45 @@ import { runCommand } from '../run.js';
 
 const WINDOW_MINUTES = { '5h': 300, weekly: 10080 };
 
+function parseWindow(bucket) {
+  const { window: id, remaining_fraction: remaining } = bucket;
+  if (!Number.isFinite(remaining) || remaining < 0 || remaining > 1) {
+    return { id, availability: 'unknown' };
+  }
+
+  return {
+    id,
+    usedPercent: Math.round((1 - remaining) * 1000) / 10,
+    windowMinutes: WINDOW_MINUTES[id] ?? null,
+    resetsAt: bucket.reset_time ?? null,
+    availability: 'ok',
+  };
+}
+
+function parseGroup({ name, description, buckets }) {
+  const windows = (buckets ?? []).map(parseWindow);
+  // A missing bucket alone tells us nothing about the account's plan.
+  for (const id of Object.keys(WINDOW_MINUTES)) {
+    if (!windows.some((window) => window.id === id)) {
+      windows.push({ id, availability: 'unknown' });
+    }
+  }
+
+  return {
+    id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    name,
+    description: typeof description === 'string' ? description : null,
+    windows,
+  };
+}
+
 /** Pure: turn `agy usage --json` output into a provider reading. Groups are taken as reported. */
 export function parseAgyUsage(json) {
   const groups = json?.command?.data?.groups;
   if (json?.status !== 'SUCCESS' || !Array.isArray(groups)) {
     throw new Error(`agy usage did not succeed (status: ${json?.status ?? 'unknown'})`);
   }
-  return {
-    plan: null,
-    groups: groups.map((g) => {
-      const windows = (g.buckets ?? []).map((b) => {
-        const remaining = b.remaining_fraction;
-        if (!Number.isFinite(remaining) || remaining < 0 || remaining > 1) {
-          return { id: b.window, availability: 'unknown' };
-        }
-        return {
-          id: b.window,
-          usedPercent: Math.round((1 - remaining) * 1000) / 10,
-          windowMinutes: WINDOW_MINUTES[b.window] ?? null,
-          resetsAt: b.reset_time ?? null,
-          availability: 'ok',
-        };
-      });
-      // A window the group does not report is unknown, not proven absent from the plan.
-      for (const id of ['5h', 'weekly']) {
-        if (!windows.some((w) => w.id === id)) {
-          windows.push({ id, availability: 'unknown' });
-        }
-      }
-      return {
-        id: g.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-        name: g.name,
-        description: typeof g.description === 'string' ? g.description : null,
-        windows,
-      };
-    }),
-  };
+  return { plan: null, groups: groups.map(parseGroup) };
 }
 
 export async function readAntigravity({ timeoutMs = 30000 } = {}) {

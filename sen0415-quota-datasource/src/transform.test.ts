@@ -91,7 +91,7 @@ describe('snapshotsToFrame', () => {
 });
 
 describe('historyToFrames', () => {
-  const r = (fetchedAt: string, usedPercent: number, windowId = '5h'): HistoryReading => ({
+  const reading = (fetchedAt: string, usedPercent: number, windowId = '5h'): HistoryReading => ({
     provider: 'codex',
     groupId: 'codex',
     windowId,
@@ -106,7 +106,12 @@ describe('historyToFrames', () => {
     const to = Date.parse('2026-12-11T06:00:00Z');
     const frames = historyToFrames(
       'A',
-      [r('2026-12-11T03:00:00Z', 1), r('2026-12-11T04:30:00Z', 10), r('2026-12-11T05:00:00Z', 20), r('2026-12-11T05:00:00Z', 50, 'weekly')],
+      [
+        reading('2026-12-11T03:00:00Z', 1),
+        reading('2026-12-11T04:30:00Z', 10),
+        reading('2026-12-11T05:00:00Z', 20),
+        reading('2026-12-11T05:00:00Z', 50, 'weekly'),
+      ],
       from,
       to
     );
@@ -120,12 +125,21 @@ describe('historyToFrames', () => {
     const first = '2026-12-11T04:00:00Z';
     const second = '2026-12-11T05:00:00Z';
     const last = '2026-12-11T06:00:00Z';
-    const frames = historyToFrames('A', [
-      r(first, 0), r(second, 20), r(last, 100),
-      { ...r(first, 30, 'weekly:fable'), provider: 'claude', groupId: 'claude' },
-      { ...r(first, 40, 'weekly'), provider: 'antigravity', groupId: 'gemini-models' },
-      { ...r(first, 50), provider: 'antigravity', groupId: 'claude-and-gpt-models' },
-    ], Date.parse(first), Date.parse(last), undefined, 'remaining');
+    const frames = historyToFrames(
+      'A',
+      [
+        reading(first, 0),
+        reading(second, 20),
+        reading(last, 100),
+        { ...reading(first, 30, 'weekly:fable'), provider: 'claude', groupId: 'claude' },
+        { ...reading(first, 40, 'weekly'), provider: 'antigravity', groupId: 'gemini-models' },
+        { ...reading(first, 50), provider: 'antigravity', groupId: 'claude-and-gpt-models' },
+      ],
+      Date.parse(first),
+      Date.parse(last),
+      undefined,
+      'remaining'
+    );
 
     const fields = frames.map((frame) => field(frame, 'remainingPercent'));
     expect(fields.map((f) => f.config.displayNameFromDS)).toEqual([

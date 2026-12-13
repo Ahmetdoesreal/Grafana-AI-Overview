@@ -10,7 +10,9 @@ const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta
 
 test('CLI check identifies a missing executable', async () => {
   const cause = Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' });
-  const run = async () => { throw new Error('Could not start', { cause }); };
+  const run = async () => {
+    throw new Error('Could not start', { cause });
+  };
   await assert.rejects(checkCli('claude', { run }), /claude bulunamadı.*PATH/);
 });
 
@@ -22,35 +24,47 @@ test('CLI check accepts the documented agy version and newer versions', async ()
 });
 
 test('codex: primary/secondary become 5h and weekly windows', () => {
-  const r = parseCodexRateLimits(JSON.parse(fixture('codex-rate-limits.json')).result);
-  assert.equal(r.plan, 'plus');
-  const [five, week] = r.groups[0].windows;
-  assert.deepEqual(five, { id: '5h', usedPercent: 19, windowMinutes: 300, resetsAt: '2026-12-11T04:42:59.000Z', availability: 'ok' });
+  const reading = parseCodexRateLimits(JSON.parse(fixture('codex-rate-limits.json')).result);
+  assert.equal(reading.plan, 'plus');
+  const [five, week] = reading.groups[0].windows;
+  assert.deepEqual(five, {
+    id: '5h',
+    usedPercent: 19,
+    windowMinutes: 300,
+    resetsAt: '2026-12-11T04:42:59.000Z',
+    availability: 'ok',
+  });
   assert.equal(week.id, 'weekly');
   assert.equal(week.usedPercent, 52);
 });
 
 test('codex: a missing window is reported as not in plan', () => {
-  const r = parseCodexRateLimits({ rateLimits: { planType: 'free', primary: { usedPercent: 5, windowDurationMins: 300, resetsAt: 1 }, secondary: null } });
-  assert.deepEqual(r.groups[0].windows[1], { id: 'weekly', availability: 'not_in_plan' });
+  const reading = parseCodexRateLimits({
+    rateLimits: {
+      planType: 'free',
+      primary: { usedPercent: 5, windowDurationMins: 300, resetsAt: 1 },
+      secondary: null,
+    },
+  });
+  assert.deepEqual(reading.groups[0].windows[1], { id: 'weekly', availability: 'not_in_plan' });
 });
 
 test('codex: a weekly-only limit is recognized by its duration even in the primary slot', () => {
   const weekly = { usedPercent: 25, windowDurationMins: 10080, resetsAt: 1797271801 };
-  const r = parseCodexRateLimits({
+  const reading = parseCodexRateLimits({
     rateLimits: { planType: 'pro', primary: { usedPercent: 5, windowDurationMins: 300 } },
     rateLimitsByLimitId: { codex: { primary: weekly, secondary: null } },
   });
-  assert.equal(r.plan, 'pro');
-  assert.deepEqual(r.groups[0].windows, [
+  assert.equal(reading.plan, 'pro');
+  assert.deepEqual(reading.groups[0].windows, [
     { id: '5h', availability: 'not_in_plan' },
     { id: 'weekly', usedPercent: 25, windowMinutes: 10080, resetsAt: '2026-12-14T18:10:01.000Z', availability: 'ok' },
   ]);
 });
 
 test('codex: an unidentified limit is displayed as unavailable instead of a plan exclusion', () => {
-  const r = parseCodexRateLimits({ rateLimits: { primary: { usedPercent: 10 }, secondary: null } });
-  assert.deepEqual(r.groups[0].windows, [
+  const reading = parseCodexRateLimits({ rateLimits: { primary: { usedPercent: 10 }, secondary: null } });
+  assert.deepEqual(reading.groups[0].windows, [
     { id: '5h', availability: 'unknown' },
     { id: 'weekly', availability: 'unknown' },
   ]);
@@ -61,15 +75,15 @@ test('codex: response without rateLimits throws', () => {
 });
 
 test('antigravity: groups and remaining fraction are converted', () => {
-  const r = parseAgyUsage(JSON.parse(fixture('agy-usage.json')));
-  assert.equal(r.groups.length, 1);
-  const g = r.groups[0];
-  assert.equal(g.id, 'gemini-models');
-  assert.equal(g.name, 'Gemini Models');
-  const weekly = g.windows.find((w) => w.id === 'weekly');
+  const reading = parseAgyUsage(JSON.parse(fixture('agy-usage.json')));
+  assert.equal(reading.groups.length, 1);
+  const group = reading.groups[0];
+  assert.equal(group.id, 'gemini-models');
+  assert.equal(group.name, 'Gemini Models');
+  const weekly = group.windows.find((window) => window.id === 'weekly');
   assert.equal(weekly.usedPercent, 31.4);
   assert.equal(weekly.windowMinutes, 10080);
-  assert.equal(g.windows.find((w) => w.id === '5h').usedPercent, 0);
+  assert.equal(group.windows.find((window) => window.id === '5h').usedPercent, 0);
 });
 
 test('antigravity: failed status throws', () => {
@@ -80,10 +94,16 @@ test('antigravity: groups keep their own windows and missing percentages are unk
   const input = JSON.parse(fixture('agy-usage.json'));
   input.command.data.groups.push({
     name: 'Claude and GPT models',
-    buckets: [{ window: '5h', remaining_fraction: 0.2 }, { window: 'weekly', remaining_fraction: null }],
+    buckets: [
+      { window: '5h', remaining_fraction: 0.2 },
+      { window: 'weekly', remaining_fraction: null },
+    ],
   });
   const { groups } = parseAgyUsage(input);
-  assert.deepEqual(groups.map((group) => group.id), ['gemini-models', 'claude-and-gpt-models']);
+  assert.deepEqual(
+    groups.map((group) => group.id),
+    ['gemini-models', 'claude-and-gpt-models']
+  );
   assert.equal(groups[1].windows[0].usedPercent, 80);
   assert.deepEqual(groups[1].windows[1], { id: 'weekly', availability: 'unknown' });
 });
@@ -104,10 +124,10 @@ test('claude: dated reset label, including year rollover', () => {
 
 test('claude: real /usage screen text is parsed', () => {
   const now = new Date('2026-12-11T05:00:00Z');
-  const r = parseClaudeUsageScreen(fixture('claude-usage-screen.txt'), now);
-  const ids = r.groups[0].windows.map((w) => w.id);
+  const reading = parseClaudeUsageScreen(fixture('claude-usage-screen.txt'), now);
+  const ids = reading.groups[0].windows.map((window) => window.id);
   assert.deepEqual(ids, ['5h', 'weekly', 'weekly:fable']);
-  const [five, week, fable] = r.groups[0].windows;
+  const [five, week, fable] = reading.groups[0].windows;
   assert.equal(five.usedPercent, 0);
   assert.equal(five.resetsAt, '2026-12-11T06:20:00.000Z');
   assert.equal(week.usedPercent, 56);
@@ -123,7 +143,12 @@ test('claude: reads the plan from auth status and returns only quota and plan in
   const run = async (command, args) => {
     if (command === 'claude') {
       assert.deepEqual(args, ['auth', 'status', '--json']);
-      return JSON.stringify({ loggedIn: true, subscriptionType: 'team', planTier: 'other', email: 'test@example.invalid' });
+      return JSON.stringify({
+        loggedIn: true,
+        subscriptionType: 'team',
+        planTier: 'other',
+        email: 'test@example.invalid',
+      });
     }
     return fixture('claude-usage-screen.txt');
   };

@@ -31,10 +31,19 @@ export class ReadingStore {
   /** Save every window that has a value. */
   record(provider, reading, fetchedAt) {
     for (const group of reading.groups) {
-      for (const w of group.windows) {
-        if (w.availability === 'ok' && typeof w.usedPercent === 'number') {
-          this.insertStmt.run(provider, group.id, w.id, w.usedPercent, w.windowMinutes ?? null, w.resetsAt ?? null, fetchedAt);
+      for (const window of group.windows) {
+        if (window.availability !== 'ok' || typeof window.usedPercent !== 'number') {
+          continue;
         }
+        this.insertStmt.run(
+          provider,
+          group.id,
+          window.id,
+          window.usedPercent,
+          window.windowMinutes ?? null,
+          window.resetsAt ?? null,
+          fetchedAt
+        );
       }
     }
   }

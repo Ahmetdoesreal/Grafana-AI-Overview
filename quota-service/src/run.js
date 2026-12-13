@@ -20,7 +20,11 @@ export function runCommand(cmd, args, { input, timeoutMs = 20000, until, cwd, en
       if (child.exitCode === null) {
         child.kill('SIGTERM');
       }
-      err ? reject(err) : resolve(value);
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve(value);
     };
 
     const timer = setTimeout(() => finish(new Error(`${cmd} timed out after ${timeoutMs} ms`)), timeoutMs);
@@ -34,20 +38,24 @@ export function runCommand(cmd, args, { input, timeoutMs = 20000, until, cwd, en
     });
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
-      if (until) {
-        const done = until(stdout);
-        if (done !== undefined) {
-          finish(null, done);
-        }
+      if (!until) {
+        return;
+      }
+      const result = until(stdout);
+      if (result !== undefined) {
+        finish(null, result);
       }
     });
-    child.stderr.on('data', (chunk) => (stderr += chunk));
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+    });
     child.on('close', (code) => {
-      if (code === 0 || until === undefined) {
-        code === 0 ? finish(null, stdout) : finish(new Error(`${cmd} exited with ${code}: ${stderr.trim().slice(0, 300)}`));
-      } else {
-        finish(new Error(`${cmd} exited with ${code} before producing a result: ${stderr.trim().slice(0, 300)}`));
+      if (code === 0) {
+        finish(null, stdout);
+        return;
       }
+      const context = until === undefined ? '' : ' before producing a result';
+      finish(new Error(`${cmd} exited with ${code}${context}: ${stderr.trim().slice(0, 300)}`));
     });
 
     if (input !== undefined) {

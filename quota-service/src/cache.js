@@ -1,3 +1,10 @@
+function readingStatus({ error, reading }) {
+  if (error) {
+    return reading ? 'stale' : 'error';
+  }
+  return reading ? 'ok' : 'pending';
+}
+
 /**
  * Per-provider cache with its own refresh interval.
  *
@@ -6,7 +13,14 @@
  * requests share the one in-flight run. When Grafana stops asking, no new reads start.
  */
 export class ProviderCache {
-  constructor({ providers, store, now = () => new Date(), errorBackoffMs = 60000, onError = () => {}, onRead = () => {} }) {
+  constructor({
+    providers,
+    store,
+    now = () => new Date(),
+    errorBackoffMs = 60000,
+    onError = () => {},
+    onRead = () => {},
+  }) {
     this.providers = providers; // { name: { read: () => Promise<reading>, ttlMs } }
     this.store = store;
     this.now = now;
@@ -30,12 +44,12 @@ export class ProviderCache {
     const intervalMs = refreshMs ?? provider.ttlMs;
     this.state.set(name, entry);
 
-    if (entry.inflight) {
-      await entry.inflight;
-    } else if (this.isDue(entry, intervalMs)) {
+    if (!entry.inflight && this.isDue(entry, intervalMs)) {
       entry.inflight = this.refresh(name, provider, entry).finally(() => {
         entry.inflight = null;
       });
+    }
+    if (entry.inflight) {
       await entry.inflight;
     }
     return this.snapshot(name, intervalMs);
@@ -45,21 +59,22 @@ export class ProviderCache {
     if (!entry.lastAttemptAt) {
       return true;
     }
-    const age = this.now().getTime() - Date.parse(entry.lastAttemptAt);
-    return age >= (entry.error ? Math.min(this.errorBackoffMs, intervalMs) : intervalMs);
+    const ageMs = this.now().getTime() - Date.parse(entry.lastAttemptAt);
+    const waitMs = entry.error ? Math.min(this.errorBackoffMs, intervalMs) : intervalMs;
+    return ageMs >= waitMs;
   }
 
   async refresh(name, provider, entry) {
     const startedAt = this.now().toISOString();
     entry.lastAttemptAt = startedAt;
-    const t0 = Date.now();
+    const startMs = Date.now();
     try {
       const reading = await provider.read();
       entry.reading = reading;
       entry.lastSuccessAt = startedAt;
       entry.error = null;
       this.store?.record(name, reading, startedAt);
-      this.onRead(name, Date.now() - t0);
+      this.onRead(name, Date.now() - startMs);
     } catch (err) {
       entry.error = err.message;
       this.onError(name, err);
@@ -68,10 +83,9 @@ export class ProviderCache {
 
   snapshot(name, intervalMs = this.providers[name].ttlMs) {
     const entry = this.state.get(name) ?? {};
-    const status = entry.error ? (entry.reading ? 'stale' : 'error') : entry.reading ? 'ok' : 'pending';
     return {
       provider: name,
-      status,
+      status: readingStatus(entry),
       error: entry.error ?? null,
       lastAttemptAt: entry.lastAttemptAt ?? null,
       lastSuccessAt: entry.lastSuccessAt ?? null,

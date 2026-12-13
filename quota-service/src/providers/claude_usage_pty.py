@@ -16,16 +16,6 @@ import termios
 import time
 
 COLS, ROWS = 120, 60
-cwd = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
-
-pid, fd = pty.fork()
-if pid == 0:
-    os.chdir(cwd)
-    os.environ["TERM"] = "xterm-256color"
-    os.execvp("claude", ["claude"])
-
-fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
-raw = b""
 
 
 def clean(data: bytes) -> str:
@@ -38,46 +28,67 @@ def clean(data: bytes) -> str:
     return text
 
 
-def pump(until, timeout):
-    """Read output until `until(text)` is true or the timeout passes."""
-    global raw
-    end = time.time() + timeout
-    while time.time() < end:
+def read_screen(fd, output, pattern=None, timeout=25):
+    """Append terminal output until the pattern appears or time runs out."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
         ready, _, _ = select.select([fd], [], [], 0.2)
-        if ready:
-            try:
-                chunk = os.read(fd, 65536)
-            except OSError:
-                return False
-            if not chunk:
-                return False
-            raw += chunk
-        if until(clean(raw)):
+        if not ready:
+            continue
+        try:
+            chunk = os.read(fd, 65536)
+        except OSError:
+            return False
+        if not chunk:
+            return False
+        output.extend(chunk)
+        if pattern and re.search(pattern, clean(output)):
             return True
     return False
 
 
-try:
-    if not pump(lambda t: "❯" in t or "shift+tab" in t, 25):
+def read_usage(fd):
+    prompt = bytearray()
+    if not read_screen(fd, prompt, r"❯|shift\+tab"):
         print("ERROR: Claude Code did not reach its prompt", file=sys.stderr)
-        sys.exit(2)
-    if re.search(r"Select login method|Choose the text style", clean(raw)):
+        return 2
+    if re.search(r"Select login method|Choose the text style", clean(prompt)):
         print("ERROR: Claude Code is not logged in", file=sys.stderr)
-        sys.exit(3)
+        return 3
+
     time.sleep(1.0)
     os.write(fd, b"/usage")
     time.sleep(1.0)
     os.write(fd, b"\r")
-    start = len(raw)
-    if not pump(lambda t: "Current week" in clean(raw[start:]), 25):
+    usage = bytearray()
+    if not read_screen(fd, usage, "Current week"):
         print("ERROR: /usage screen did not show quota", file=sys.stderr)
-        sys.exit(4)
+        return 4
+
     # Let the "Refreshing usage…" pass finish redrawing.
-    pump(lambda t: False, 3)
-    sys.stdout.write(clean(raw[start:]))
-finally:
+    read_screen(fd, usage, timeout=3)
+    sys.stdout.write(clean(usage))
+    return 0
+
+
+def main():
+    pid, fd = pty.fork()
+    if pid == 0:
+        cwd = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
+        os.chdir(cwd)
+        os.environ["TERM"] = "xterm-256color"
+        os.execvp("claude", ["claude"])
+
     try:
-        os.write(fd, b"\x1b")
-    except OSError:
-        pass
-    os.kill(pid, signal.SIGTERM)
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
+        return read_usage(fd)
+    finally:
+        try:
+            os.write(fd, b"\x1b")
+        except OSError:
+            pass
+        os.kill(pid, signal.SIGTERM)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -8,144 +8,158 @@ import { readInWorker } from './provider-worker.js';
 import { Advisor, askCodex, askOllama } from './ai.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const minutes = (envName, fallback) => (Number(process.env[envName]) || fallback) * 60000;
+const MINUTE_MS = 60000;
+const minutes = (envName, fallback) => (Number(process.env[envName]) || fallback) * MINUTE_MS;
 const clock = () => new Date().toLocaleTimeString('tr-TR');
 
 /** Add a burn-rate forecast to every window of a provider snapshot. */
 export function withForecasts(snapshot, store) {
-  if (!snapshot.lastSuccessAt) {
+  const { provider, lastSuccessAt } = snapshot;
+  if (!lastSuccessAt) {
     return snapshot;
   }
-  const at = new Date(snapshot.lastSuccessAt);
-  return {
-    ...snapshot,
-    groups: snapshot.groups.map((g) => ({
-      ...g,
-      windows: g.windows.map((w) => {
-        const previous = store && w.availability === 'ok' ? store.previous(snapshot.provider, g.id, w.id, w.resetsAt, snapshot.lastSuccessAt) : [];
-        return { ...w, forecast: forecastWindow(w, previous, at) };
-      }),
-    })),
-  };
+
+  const measuredAt = new Date(lastSuccessAt);
+  function withForecast(groupId, window) {
+    let previous = [];
+    if (store && window.availability === 'ok') {
+      previous = store.previous(provider, groupId, window.id, window.resetsAt, lastSuccessAt);
+    }
+    return { ...window, forecast: forecastWindow(window, previous, measuredAt) };
+  }
+
+  const groups = snapshot.groups.map((group) => ({
+    ...group,
+    windows: group.windows.map((window) => withForecast(group.id, window)),
+  }));
+  return { ...snapshot, groups };
 }
 
-function readJsonBody(req, limit = 16 * 1024) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on('data', (c) => {
-      size += c.length;
-      if (size > limit) {
-        reject(Object.assign(new Error('Request body too large'), { status: 413 }));
-        req.destroy();
-      } else {
-        chunks.push(c);
-      }
-    });
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
-      } catch {
-        reject(Object.assign(new Error('Body is not valid JSON'), { status: 400 }));
-      }
-    });
-    req.on('error', reject);
+async function readJsonBody(req, limit = 16 * 1024) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) {
+      throw Object.assign(new Error('Request body too large'), { status: 413 });
+    }
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch {
+    throw Object.assign(new Error('Body is not valid JSON'), { status: 400 });
+  }
+}
+
+function sendJson(res, status, body) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify(body));
+}
+
+async function handleAdvice(req, res, advisor, originAllowed) {
+  if (req.method !== 'POST') {
+    return sendJson(res, 405, { error: 'Use POST' });
+  }
+  if (!advisor) {
+    return sendJson(res, 404, { error: 'AI advice is not configured' });
+  }
+  // Answers spend quota. Accept Grafana's preflighted JSON requests and local tools without Origin.
+  if (!originAllowed) {
+    return sendJson(res, 403, { error: 'Origin not allowed' });
+  }
+  if (!req.headers['content-type']?.startsWith('application/json')) {
+    return sendJson(res, 415, { error: 'Content-Type must be application/json' });
+  }
+  try {
+    const body = await readJsonBody(req);
+    const result = await advisor.advise(body.prompt, body.backend || undefined);
+    return sendJson(res, 200, result);
+  } catch (err) {
+    return sendJson(res, err.status ?? 502, { error: err.message });
+  }
+}
+
+async function handleUsage(res, params, cache, store) {
+  const available = cache.names();
+  const requested = params.get('provider');
+  const names = requested ? requested.split(',').map((name) => name.trim()).filter(Boolean) : available;
+  const unknown = names.filter((name) => !available.includes(name));
+  if (unknown.length) {
+    return sendJson(res, 400, { error: `Unknown provider: ${unknown.join(', ')}`, providers: available });
+  }
+
+  let refreshMs;
+  if (params.has('refreshMinutes')) {
+    const interval = Number(params.get('refreshMinutes'));
+    const validInterval = Number.isInteger(interval) && interval >= 1 && interval <= 60;
+    if (names.length !== 1 || !validInterval) {
+      return sendJson(res, 400, {
+        error: 'refreshMinutes must be a whole number from 1 to 60 for a single provider',
+      });
+    }
+    refreshMs = interval * MINUTE_MS;
+  }
+
+  // Grafana queries each provider separately. Local clients can also request a batch.
+  const snapshots = await Promise.all(names.map((name) => cache.get(name, refreshMs)));
+  return sendJson(res, 200, {
+    generatedAt: new Date().toISOString(),
+    providers: snapshots.map((snapshot) => withForecasts(snapshot, store)),
   });
 }
 
+function history(params, store) {
+  const hours = Math.min(Number(params.get('hours')) || 24, 24 * 14);
+  const since = new Date(Date.now() - hours * 60 * MINUTE_MS).toISOString();
+  const provider = params.get('provider') || undefined;
+  return { since, readings: store.history({ provider, since }) };
+}
+
 export function createApp({ cache, store, allowedOrigins, advisor }) {
-  const send = (req, res, status, body) => {
-    const origin = req.headers.origin;
-    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
-    if (origin && allowedOrigins.includes(origin)) {
-      headers['Access-Control-Allow-Origin'] = origin;
-      headers['Vary'] = 'Origin';
-    }
-    res.writeHead(status, headers);
-    res.end(JSON.stringify(body));
-  };
-
   return http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    const origin = req.headers.origin;
+    const originAllowed = !origin || allowedOrigins.includes(origin);
+    if (origin && originAllowed) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+      });
+      return res.end();
+    }
+
     try {
-      if (req.method === 'OPTIONS') {
-        const origin = req.headers.origin;
-        res.writeHead(204, {
-          ...(origin && allowedOrigins.includes(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
-          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
-        });
-        return res.end();
+      const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+      if (pathname === '/api/ai/advise') {
+        return await handleAdvice(req, res, advisor, originAllowed);
       }
-
-      if (url.pathname === '/api/ai/advise') {
-        if (req.method !== 'POST') {
-          return send(req, res, 405, { error: 'Use POST' });
-        }
-        if (!advisor) {
-          return send(req, res, 404, { error: 'AI advice is not configured' });
-        }
-        // Each answer spends real quota: only the Grafana page (or a local tool without an Origin)
-        // may ask, and only with a JSON body, which browsers must preflight.
-        const origin = req.headers.origin;
-        if (origin && !allowedOrigins.includes(origin)) {
-          return send(req, res, 403, { error: 'Origin not allowed' });
-        }
-        if (!(req.headers['content-type'] ?? '').startsWith('application/json')) {
-          return send(req, res, 415, { error: 'Content-Type must be application/json' });
-        }
-        try {
-          const body = await readJsonBody(req);
-          const result = await advisor.advise(body.prompt, body.backend || undefined);
-          return send(req, res, 200, result);
-        } catch (err) {
-          return send(req, res, err.status ?? 502, { error: err.message });
-        }
-      }
-
       if (req.method !== 'GET') {
-        return send(req, res, 405, { error: 'Method not allowed' });
+        return sendJson(res, 405, { error: 'Method not allowed' });
       }
 
-      if (url.pathname === '/api/health') {
-        return send(req, res, 200, {
-          status: 'ok',
-          providers: cache.names(),
-          ai: advisor ? { backends: advisor.names(), default: advisor.defaultBackend } : null,
-        });
+      switch (pathname) {
+        case '/api/health':
+          return sendJson(res, 200, {
+            status: 'ok',
+            providers: cache.names(),
+            ai: advisor ? { backends: advisor.names(), default: advisor.defaultBackend } : null,
+          });
+        case '/api/usage':
+          return await handleUsage(res, searchParams, cache, store);
+        case '/api/history':
+          return sendJson(res, 200, history(searchParams, store));
+        default:
+          return sendJson(res, 404, { error: 'Not found' });
       }
-
-      if (url.pathname === '/api/usage') {
-        const requested = url.searchParams.get('provider');
-        const names = requested ? requested.split(',').map((s) => s.trim()).filter(Boolean) : cache.names();
-        const unknown = names.filter((n) => !cache.names().includes(n));
-        if (unknown.length) {
-          return send(req, res, 400, { error: `Unknown provider: ${unknown.join(', ')}`, providers: cache.names() });
-        }
-        const refreshMinutes = url.searchParams.has('refreshMinutes') ? Number(url.searchParams.get('refreshMinutes')) : undefined;
-        if (refreshMinutes !== undefined &&
-            (names.length !== 1 || !Number.isInteger(refreshMinutes) || refreshMinutes < 1 || refreshMinutes > 60)) {
-          return send(req, res, 400, { error: 'refreshMinutes must be a whole number from 1 to 60 for a single provider' });
-        }
-        const refreshMs = refreshMinutes === undefined ? undefined : refreshMinutes * 60000;
-        // Keep batch requests available for local clients. Grafana queries each provider separately.
-        const snapshots = await Promise.all(names.map((n) => cache.get(n, refreshMs)));
-        return send(req, res, 200, {
-          generatedAt: new Date().toISOString(),
-          providers: snapshots.map((s) => withForecasts(s, store)),
-        });
-      }
-
-      if (url.pathname === '/api/history') {
-        const hours = Math.min(Number(url.searchParams.get('hours')) || 24, 24 * 14);
-        const since = new Date(Date.now() - hours * 3600 * 1000).toISOString();
-        const provider = url.searchParams.get('provider') || undefined;
-        return send(req, res, 200, { since, readings: store.history({ provider, since }) });
-      }
-
-      return send(req, res, 404, { error: 'Not found' });
     } catch (err) {
-      return send(req, res, 500, { error: err.message });
+      return sendJson(res, 500, { error: err.message });
     }
   });
 }

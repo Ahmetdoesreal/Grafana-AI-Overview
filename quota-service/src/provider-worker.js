@@ -22,7 +22,8 @@ if (!isMainThread) {
     await checkCli('python3');
   }
   try {
-    parentPort.postMessage({ ...(await read(options)), cliVersion });
+    const reading = await read(options);
+    parentPort.postMessage({ ...reading, cliVersion });
   } catch (error) {
     throw new Error(`${command} ${cliVersion}: kota okunamadı. ${error.message}`, { cause: error });
   }

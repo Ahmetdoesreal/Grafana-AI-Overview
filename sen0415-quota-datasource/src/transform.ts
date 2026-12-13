@@ -7,71 +7,75 @@ const groupLabels: Record<string, string> = {
   'claude-and-gpt-models': 'Claude/GPT',
 };
 
+const windowLabels: Record<string, string> = {
+  '5h': '5 saatlik',
+  weekly: 'Haftalık',
+};
+
 function historySeriesLabel({ provider, groupId, windowId }: HistoryReading): string {
-  const group = groupId === provider ? '' : groupLabels[groupId] ?? groupId.replaceAll('-', ' ');
-  const [window, model] = windowId.split(':', 2);
-  const duration = window === '5h' ? '5 saatlik' : window === 'weekly' ? 'Haftalık' : window.replace(/^(\d+)m$/, '$1 dk');
-  const quota = model ? `${duration} (${model.charAt(0).toUpperCase()}${model.slice(1)})` : duration;
-  return [PROVIDER_LABELS[provider], group, quota].filter(Boolean).join(' · ');
+  const parts = [PROVIDER_LABELS[provider]];
+  if (groupId !== provider) {
+    parts.push(groupLabels[groupId] ?? groupId.replaceAll('-', ' '));
+  }
+
+  const [period, model] = windowId.split(':', 2);
+  const duration = windowLabels[period] ?? period.replace(/^(\d+)m$/, '$1 dk');
+  parts.push(model ? `${duration} (${model.charAt(0).toUpperCase()}${model.slice(1)})` : duration);
+  return parts.filter(Boolean).join(' · ');
 }
 
 /** True when `group` matches the filter (empty / "all" / "$__all" keep everything). */
 export function groupMatches(group: Pick<QuotaGroup, 'id' | 'name'>, filter?: string): boolean {
-  const f = (filter ?? '').trim().toLowerCase();
-  if (!f || f === 'all' || f === '$__all') {
+  const selection = (filter ?? '').trim().toLowerCase();
+  if (!selection || selection === 'all' || selection === '$__all') {
     return true;
   }
-  return group.id.toLowerCase() === f || group.name.toLowerCase() === f;
+  return group.id.toLowerCase() === selection || group.name.toLowerCase() === selection;
 }
 
-/**
- * Latest reading as one table: a row per quota window.
- * A provider without data still gets one row (window empty) so its status and error reach the panel.
- */
-export function snapshotsToFrame(refId: string, snapshots: ProviderSnapshot[], groupFilter?: string): DataFrame {
-  const rows: Array<Record<string, unknown>> = [];
-
-  for (const s of snapshots) {
-    const base = {
-      provider: s.provider,
-      status: s.status,
-      error: s.error,
-      plan: s.plan,
-      cliVersion: s.cliVersion,
-      lastSuccessAt: time(s.lastSuccessAt),
-      refreshIntervalSeconds: s.refreshIntervalSeconds,
-    };
-    const groups = s.groups.filter((g) => groupMatches(g, groupFilter));
-    if (groups.length === 0) {
-      rows.push({ ...base, groupId: null, group: null, window: null, label: null, availability: 'unknown' });
-      continue;
-    }
-    for (const g of groups) {
-      for (const w of g.windows) {
-        rows.push({
-          ...base,
-          groupId: g.id,
-          group: g.name,
-          groupDescription: g.description,
-          window: w.id,
-          label: w.label ?? null,
-          availability: w.availability,
-          usedPercent: w.usedPercent ?? null,
-          resetsAt: time(w.resetsAt),
-          averageRatePerHour: w.forecast?.averageRatePerHour ?? null,
-          recentRatePerHour: w.forecast?.recentRatePerHour ?? null,
-          forecastBasis: w.forecast?.basis ?? null,
-          exhaustsAt: time(w.forecast?.exhaustsAt),
-          willExhaustBeforeReset: w.forecast?.willExhaustBeforeReset ?? null,
-        });
-      }
-    }
+function snapshotRows(snapshot: ProviderSnapshot, groupFilter?: string): Array<Record<string, unknown>> {
+  const base = {
+    provider: snapshot.provider,
+    status: snapshot.status,
+    error: snapshot.error,
+    plan: snapshot.plan,
+    cliVersion: snapshot.cliVersion,
+    lastSuccessAt: time(snapshot.lastSuccessAt),
+    refreshIntervalSeconds: snapshot.refreshIntervalSeconds,
+  };
+  const groups = snapshot.groups.filter((group) => groupMatches(group, groupFilter));
+  if (groups.length === 0) {
+    // The panel still needs the provider's status and error.
+    return [{ ...base, availability: 'unknown' }];
   }
 
+  return groups.flatMap((group) =>
+    group.windows.map((window) => ({
+      ...base,
+      groupId: group.id,
+      group: group.name,
+      groupDescription: group.description,
+      window: window.id,
+      label: window.label,
+      availability: window.availability,
+      usedPercent: window.usedPercent,
+      resetsAt: time(window.resetsAt),
+      averageRatePerHour: window.forecast?.averageRatePerHour,
+      recentRatePerHour: window.forecast?.recentRatePerHour,
+      forecastBasis: window.forecast?.basis,
+      exhaustsAt: time(window.forecast?.exhaustsAt),
+      willExhaustBeforeReset: window.forecast?.willExhaustBeforeReset,
+    }))
+  );
+}
+
+/** Latest reading as one table, with a row per quota window. */
+export function snapshotsToFrame(refId: string, snapshots: ProviderSnapshot[], groupFilter?: string): DataFrame {
+  const rows = snapshots.flatMap((snapshot) => snapshotRows(snapshot, groupFilter));
   const col = (name: string, type: FieldType, unit?: string) => ({
     name,
     type,
-    values: rows.map((r) => r[name] ?? null),
+    values: rows.map((row) => row[name] ?? null),
     config: unit ? { unit } : {},
   });
 
@@ -113,38 +117,41 @@ export function historyToFrames(
   metric: HistoryMetric = 'used'
 ): DataFrame[] {
   const series = new Map<string, HistoryReading[]>();
-  for (const r of readings) {
-    const t = Date.parse(r.fetchedAt);
-    if (t < from || t > to || !groupMatches({ id: r.groupId, name: r.groupId }, groupFilter)) {
+  for (const reading of readings) {
+    const timestamp = Date.parse(reading.fetchedAt);
+    if (timestamp < from || timestamp > to) {
       continue;
     }
-    const key = `${r.provider}|${r.groupId}|${r.windowId}`;
-    const values = series.get(key);
-    if (values) {
-      values.push(r);
-    } else {
-      series.set(key, [r]);
+    const { provider, groupId, windowId } = reading;
+    if (!groupMatches({ id: groupId, name: groupId }, groupFilter)) {
+      continue;
     }
+    const key = `${provider}|${groupId}|${windowId}`;
+    const values = series.get(key) ?? [];
+    values.push(reading);
+    series.set(key, values);
   }
 
-  const orderedSeries = [...series.values()].sort(([a], [b]) =>
-    PROVIDERS.indexOf(a.provider) - PROVIDERS.indexOf(b.provider) ||
-    a.groupId.localeCompare(b.groupId) ||
-    a.windowId.localeCompare(b.windowId)
+  const orderedSeries = [...series.values()].sort(
+    ([a], [b]) =>
+      PROVIDERS.indexOf(a.provider) - PROVIDERS.indexOf(b.provider) ||
+      a.groupId.localeCompare(b.groupId) ||
+      a.windowId.localeCompare(b.windowId)
   );
-  return orderedSeries.map((rs) => {
-    const { provider, groupId, windowId } = rs[0];
+  const remaining = metric === 'remaining';
+  return orderedSeries.map((samples) => {
+    const { provider, groupId, windowId } = samples[0];
     return createDataFrame({
       refId,
       name: `${provider} ${groupId} ${windowId}`,
       fields: [
-        { name: 'Time', type: FieldType.time, values: rs.map((r) => Date.parse(r.fetchedAt)) },
+        { name: 'Time', type: FieldType.time, values: samples.map((sample) => Date.parse(sample.fetchedAt)) },
         {
-          name: metric === 'remaining' ? 'remainingPercent' : 'usedPercent',
+          name: remaining ? 'remainingPercent' : 'usedPercent',
           type: FieldType.number,
-          values: rs.map((r) => metric === 'remaining' ? 100 - r.usedPercent : r.usedPercent),
+          values: samples.map(({ usedPercent }) => (remaining ? 100 - usedPercent : usedPercent)),
           labels: { provider, group: groupId, window: windowId },
-          config: { unit: 'percent', displayNameFromDS: historySeriesLabel(rs[0]) },
+          config: { unit: 'percent', displayNameFromDS: historySeriesLabel(samples[0]) },
         },
       ],
     });

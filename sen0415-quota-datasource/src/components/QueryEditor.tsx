@@ -1,8 +1,28 @@
 import React, { ChangeEvent, useId } from 'react';
-import { Button, Combobox, ComboboxOption, Field, FieldSet, InlineField, Input, RadioButtonGroup, Slider, Stack } from '@grafana/ui';
+import {
+  Button,
+  Combobox,
+  ComboboxOption,
+  Field,
+  FieldSet,
+  InlineField,
+  Input,
+  RadioButtonGroup,
+  Slider,
+  Stack,
+} from '@grafana/ui';
 import { QueryEditorProps, SelectableValue } from '@grafana/data';
 import { DataSource } from '../datasource';
-import { DEFAULT_QUERY, HistoryMetric, ProviderName, PROVIDER_LABELS, PROVIDERS, QueryKind, QuotaDataSourceOptions, QuotaQuery } from '../types';
+import {
+  DEFAULT_QUERY,
+  HistoryMetric,
+  ProviderName,
+  PROVIDER_LABELS,
+  PROVIDERS,
+  QueryKind,
+  QuotaDataSourceOptions,
+  QuotaQuery,
+} from '../types';
 
 type Props = QueryEditorProps<DataSource, QuotaQuery, QuotaDataSourceOptions>;
 
@@ -16,7 +36,7 @@ const metricOptions: Array<SelectableValue<HistoryMetric>> = [
   { label: 'Kullanılan kota', value: 'used' },
 ];
 
-const providerMinutes: Record<ProviderName, number> = {
+const defaultMinutes: Record<ProviderName, number> = {
   claude: 15,
   codex: 5,
   antigravity: 10,
@@ -27,28 +47,36 @@ const providerOptions: Array<ComboboxOption<QuotaQuery['provider']>> = [
   ...PROVIDERS.map((provider) => ({ label: PROVIDER_LABELS[provider], value: provider })),
 ];
 
-export function QueryEditor({ query, onChange, onRunQuery }: Props) {
-  const q = { ...DEFAULT_QUERY, ...query } as QuotaQuery;
+export function QueryEditor({ query: target, onChange, onRunQuery }: Props) {
+  const query = { ...DEFAULT_QUERY, ...target };
   const id = useId();
-  const providers = q.provider && q.provider !== 'all' ? [q.provider] : PROVIDERS;
+  const providers = query.provider && query.provider !== 'all' ? [query.provider] : PROVIDERS;
+  const minutesFor = (provider: ProviderName) => query.refreshMinutes?.[provider] ?? defaultMinutes[provider];
 
   const update = (patch: Partial<QuotaQuery>) => {
-    onChange({ ...q, ...patch });
+    onChange({ ...query, ...patch });
     onRunQuery();
+  };
+
+  const updateMinutes = (provider: ProviderName, minutes?: number) => {
+    if (minutes === undefined || minutes === minutesFor(provider)) {
+      return;
+    }
+    update({ refreshMinutes: { ...query.refreshMinutes, [provider]: minutes } });
   };
 
   return (
     <Stack direction="column" gap={1}>
       <Stack gap={1} wrap="wrap">
         <InlineField label="Veri">
-          <RadioButtonGroup options={kindOptions} value={q.kind} onChange={(kind) => update({ kind })} />
+          <RadioButtonGroup options={kindOptions} value={query.kind} onChange={(kind) => update({ kind })} />
         </InlineField>
         <InlineField label="Sağlayıcı" labelWidth={12}>
           <Combobox
             id="query-editor-provider"
             options={providerOptions}
-            value={q.provider}
-            onChange={(v) => update({ provider: v.value })}
+            value={query.provider}
+            onChange={(option) => update({ provider: option.value })}
             width={22}
           />
         </InlineField>
@@ -59,46 +87,46 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
         >
           <Input
             id="query-editor-group"
-            value={q.group ?? ''}
+            value={query.group ?? ''}
             placeholder="tümü"
             width={22}
-            onChange={(e: ChangeEvent<HTMLInputElement>) => onChange({ ...q, group: e.target.value })}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => onChange({ ...query, group: event.target.value })}
             onBlur={onRunQuery}
           />
         </InlineField>
-        {q.kind === 'history' && (
+        {query.kind === 'history' && (
           <InlineField label="Grafik değeri">
-            <RadioButtonGroup options={metricOptions} value={q.historyMetric ?? 'used'} onChange={(historyMetric) => update({ historyMetric })} />
+            <RadioButtonGroup
+              options={metricOptions}
+              value={query.historyMetric ?? 'used'}
+              onChange={(historyMetric) => update({ historyMetric })}
+            />
           </InlineField>
         )}
       </Stack>
-      {q.kind === 'current' && (
+      {query.kind === 'current' && (
         <FieldSet label="Kota yenileme aralığı (dakika)">
           {providers.map((provider) => {
             const label = PROVIDER_LABELS[provider];
-            const value = q.refreshMinutes?.[provider] ?? providerMinutes[provider];
+            const inputId = `${id}-refresh-${provider}`;
 
             return (
               <div key={provider} style={{ width: 'min(100%, 360px)' }}>
-                <Field label={label} htmlFor={`${id}-refresh-${provider}`}>
+                <Field label={label} htmlFor={inputId}>
                   <Slider
-                    inputId={`${id}-refresh-${provider}`}
+                    inputId={inputId}
                     ariaLabelForHandle={`${label} yenileme aralığı (dakika)`}
                     min={1}
                     max={60}
                     step={1}
-                    value={value}
-                    onAfterChange={(minutes) => {
-                      if (minutes !== undefined && minutes !== value) {
-                        update({ refreshMinutes: { ...q.refreshMinutes, [provider]: minutes } });
-                      }
-                    }}
+                    value={minutesFor(provider)}
+                    onAfterChange={(minutes) => updateMinutes(provider, minutes)}
                   />
                 </Field>
               </div>
             );
           })}
-          {q.refreshMinutes && (
+          {query.refreshMinutes && (
             <Button type="button" size="sm" fill="text" onClick={() => update({ refreshMinutes: undefined })}>
               Servis varsayılanlarına dön
             </Button>

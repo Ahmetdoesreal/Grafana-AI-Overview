@@ -1,23 +1,32 @@
 import { buildAdvicePrompt } from './ai';
-import { ProviderView } from './model';
+import { ProviderView, WindowView } from './model';
 
 const now = Date.parse('2026-12-11T02:00:00Z');
-const w = (o: Record<string, unknown>) => ({
+const quota = (values: Partial<WindowView>): WindowView => ({
   id: '5h',
   title: '5 saatlik',
   usedPercent: null,
   resetsAt: null,
-  availability: 'ok' as const,
+  availability: 'ok',
   averageRatePerHour: null,
   recentRatePerHour: null,
   forecastBasis: null,
   exhaustsAt: null,
   willExhaustBeforeReset: null,
-  ...o,
+  ...values,
 });
 
 const providers: ProviderView[] = [
-  { provider: 'claude', title: 'Claude', status: 'error', error: 'x', plan: null, lastSuccessAt: null, refreshIntervalSeconds: 900, groups: [] },
+  {
+    provider: 'claude',
+    title: 'Claude',
+    status: 'error',
+    error: 'x',
+    plan: null,
+    lastSuccessAt: null,
+    refreshIntervalSeconds: 900,
+    groups: [],
+  },
   {
     provider: 'codex',
     title: 'ChatGPT / Codex',
@@ -31,7 +40,15 @@ const providers: ProviderView[] = [
         id: 'codex',
         name: 'Codex',
         windows: [
-          w({ id: 'weekly', title: 'Haftalık', usedPercent: 52, resetsAt: now + 3 * 86400000, averageRatePerHour: 0.7, willExhaustBeforeReset: true, exhaustsAt: now + 2 * 86400000 }),
+          quota({
+            id: 'weekly',
+            title: 'Haftalık',
+            usedPercent: 52,
+            resetsAt: now + 3 * 86400000,
+            averageRatePerHour: 0.7,
+            willExhaustBeforeReset: true,
+            exhaustsAt: now + 2 * 86400000,
+          }),
         ],
       },
     ],
@@ -44,7 +61,7 @@ const providers: ProviderView[] = [
     plan: null,
     lastSuccessAt: now,
     refreshIntervalSeconds: 600,
-    groups: [{ id: 'claude-gpt', name: 'Claude/GPT', windows: [w({ availability: 'not_in_plan' })] }],
+    groups: [{ id: 'claude-gpt', name: 'Claude/GPT', windows: [quota({ availability: 'not_in_plan' })] }],
   },
 ];
 
