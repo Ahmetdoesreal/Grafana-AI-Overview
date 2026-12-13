@@ -7,13 +7,26 @@ export const AI_BACKEND_LABELS: Record<AiBackend, string> = {
   ollama: 'Ollama (yerel)',
 };
 
-export interface AdviceResult {
+interface ModelResponse {
   backend: string;
   model: string;
   text: string;
   createdAt: string;
   durationMs: number;
+}
+
+export interface AdviceResult extends ModelResponse {
   cached: boolean;
+}
+
+export interface TaskRequest {
+  prompt: string;
+  backend: AiBackend;
+  verification?: { arrayField: string; itemCount: number };
+}
+
+export interface TaskResult extends ModelResponse {
+  verification: { validJson: boolean; itemCountMatches: boolean } | null;
 }
 
 function providerSummary(provider: ProviderView, now: number): string {
@@ -78,21 +91,31 @@ export function buildAdvicePrompt(providers: ProviderView[], now: number): strin
   return lines.join('\n');
 }
 
-/** POST the question to the quota-service, which hands it to Codex or Ollama. */
-export async function requestAdvice(serviceUrl: string, prompt: string, backend: AiBackend): Promise<AdviceResult> {
+async function postAiRequest<T>(serviceUrl: string, endpoint: 'advise' | 'task', request: TaskRequest): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${serviceUrl.replace(/\/+$/, '')}/api/ai/advise`, {
+    response = await fetch(`${serviceUrl.replace(/\/+$/, '')}/api/ai/${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, backend }),
+      body: JSON.stringify(request),
     });
   } catch {
     throw new Error(`Kota servisine ulaşılamadı (${serviceUrl})`);
   }
-  const body = await response.json().catch(() => ({}));
+  const body = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(body.error ?? `Servis ${response.status} döndürdü`);
+    throw new Error(body?.error ?? `Servis ${response.status} döndürdü`);
   }
-  return body as AdviceResult;
+  if (typeof body?.text !== 'string' || typeof body.durationMs !== 'number') {
+    throw new Error('Kota servisi geçersiz bir model yanıtı döndürdü.');
+  }
+  return body as T;
+}
+
+export function requestAdvice(serviceUrl: string, prompt: string, backend: AiBackend): Promise<AdviceResult> {
+  return postAiRequest(serviceUrl, 'advise', { prompt, backend });
+}
+
+export function requestTask(serviceUrl: string, request: TaskRequest): Promise<TaskResult> {
+  return postAiRequest(serviceUrl, 'task', request);
 }

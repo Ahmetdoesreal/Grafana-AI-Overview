@@ -39,6 +39,10 @@ After a failure the last good reading is kept (`status: "stale"`) and the CLI is
 - `GET /api/history?hours=24[&provider=...]` — stored readings.
 - `POST /api/ai/advise` `{"prompt": "...", "backend": "codex" | "ollama"}` — AI comment on the quota
   (see below). Only from an allowed Origin (or no Origin), JSON body only.
+- `POST /api/ai/task` accepts a text `prompt`, an optional `backend` (`codex` or `ollama`), and optional
+  `verification` such as `{"arrayField":"oneriler","itemCount":3}`. The response includes the model's `text`,
+  `durationMs`, and `verification` with `validJson` and `itemCountMatches` (or `null` when verification is off).
+  Task requests use the same origin and content type checks as advice.
 
 ### Forecast
 
@@ -57,7 +61,8 @@ forecast) and posts it here; the service adds the instructions and asks:
   (`--ephemeral`). It spends a little of the Codex quota the panel is showing.
 - **ollama**: a local model through Ollama's `/api/generate`; spends no quota.
 
-Identical questions within 2 minutes are answered from a cache, and each backend answers one question at a time.
+Identical advice questions within 2 minutes are answered from a cache. Each backend handles one active model
+request at a time across advice and tasks.
 
 ## Configuration (environment variables)
 

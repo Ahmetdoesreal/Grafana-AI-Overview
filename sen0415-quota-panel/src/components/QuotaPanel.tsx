@@ -8,6 +8,7 @@ import { framesToProviders } from '../model';
 import { ProviderCard } from './ProviderCard';
 import { DeveloperCredit } from './DeveloperCredit';
 import { AiAdvice } from './AiAdvice';
+import { TaskRunner } from './TaskRunner';
 
 const DEFAULT_SERVICE_URL = 'http://127.0.0.1:8787';
 
@@ -72,6 +73,7 @@ export const QuotaPanel: React.FC<PanelProps<QuotaOptions>> = ({ data, options, 
       {hasQuotaTable && options.showAiAdvice && (
         <AiAdvice providers={providers} backend={options.aiBackend ?? 'codex'} serviceUrl={serviceUrl} now={now} />
       )}
+      <TaskRunner defaultBackend={options.aiBackend ?? 'codex'} serviceUrl={serviceUrl} />
       <DeveloperCredit />
     </div>
   );

@@ -60,12 +60,12 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-async function handleAdvice(req, res, advisor, originAllowed) {
+async function handleAiRequest(req, res, advisor, originAllowed, isTask) {
   if (req.method !== 'POST') {
     return sendJson(res, 405, { error: 'Use POST' });
   }
   if (!advisor) {
-    return sendJson(res, 404, { error: 'AI advice is not configured' });
+    return sendJson(res, 404, { error: 'AI is not configured' });
   }
   // Answers spend quota. Accept Grafana's preflighted JSON requests and local tools without Origin.
   if (!originAllowed) {
@@ -76,7 +76,13 @@ async function handleAdvice(req, res, advisor, originAllowed) {
   }
   try {
     const body = await readJsonBody(req);
-    const result = await advisor.advise(body.prompt, body.backend || undefined);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { error: 'Body must be a JSON object' });
+    }
+    if (body.backend !== undefined && typeof body.backend !== 'string') {
+      return sendJson(res, 400, { error: 'backend must be a string' });
+    }
+    const result = isTask ? await advisor.runTask(body) : await advisor.advise(body.prompt, body.backend || undefined);
     return sendJson(res, 200, result);
   } catch (err) {
     return sendJson(res, err.status ?? 502, { error: err.message });
@@ -137,8 +143,8 @@ export function createApp({ cache, store, allowedOrigins, advisor }) {
 
     try {
       const { pathname, searchParams } = new URL(req.url, 'http://localhost');
-      if (pathname === '/api/ai/advise') {
-        return await handleAdvice(req, res, advisor, originAllowed);
+      if (pathname === '/api/ai/advise' || pathname === '/api/ai/task') {
+        return await handleAiRequest(req, res, advisor, originAllowed, pathname === '/api/ai/task');
       }
       if (req.method !== 'GET') {
         return sendJson(res, 405, { error: 'Method not allowed' });

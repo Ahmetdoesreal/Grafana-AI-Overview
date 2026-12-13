@@ -41,6 +41,9 @@ export async function askCodex(prompt, { timeoutMs = 90000 } = {}) {
         '--ignore-user-config',
         '--color', 'never',
         '-c', 'model_reasoning_effort=low',
+        '-c', 'features.shell_tool=false',
+        '-c', 'features.view_image=false',
+        '-c', 'web_search="disabled"',
         '-C', dir,
         '-o', out,
         '-',
@@ -97,9 +100,46 @@ function validatePrompt(panelText) {
   }
 }
 
+function normalizeVerification(verification) {
+  if (verification == null) {
+    return null;
+  }
+  const { arrayField, itemCount } = verification;
+  if (typeof arrayField !== 'string' || !arrayField.trim() || arrayField.length > 80) {
+    throw Object.assign(new Error('JSON liste alanı 1–80 karakter olmalı.'), { status: 400 });
+  }
+  if (!Number.isInteger(itemCount) || itemCount < 1 || itemCount > 20) {
+    throw Object.assign(new Error('Öğe sayısı 1–20 arasında bir tam sayı olmalı.'), { status: 400 });
+  }
+  return { arrayField: arrayField.trim(), itemCount };
+}
+
+function wrapTaskPrompt(prompt, verification) {
+  const instructions = ['Yalnızca verilen metin üzerinden görevi yanıtla. Komut çalıştırma ve harici kaynak kullanma.'];
+  if (verification) {
+    const { arrayField, itemCount } = verification;
+    instructions.push(
+      `Yanıt yalnızca geçerli bir JSON nesnesi olsun. ${JSON.stringify(arrayField)} alanı tam ${itemCount} öğeli bir liste olsun.`
+    );
+  }
+  return [...instructions, '', 'Görev:', prompt].join('\n');
+}
+
+function verifyTaskAnswer(text, { arrayField, itemCount }) {
+  const fencedJson = text.match(/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i);
+  let value;
+  try {
+    value = JSON.parse(fencedJson?.[1] ?? text);
+  } catch {
+    return { validJson: false, itemCountMatches: false };
+  }
+  const isObject = value && typeof value === 'object' && !Array.isArray(value);
+  const list = isObject && Object.hasOwn(value, arrayField) ? value[arrayField] : undefined;
+  return { validJson: true, itemCountMatches: Array.isArray(list) && list.length === itemCount };
+}
+
 /**
- * Advice endpoint logic: picks the backend, answers repeated identical questions from a short
- * cache, and lets only one question per backend run at a time (each one spends real quota).
+ * Advice and task requests share one active request per backend. Advice also uses a short cache.
  */
 export class Advisor {
   constructor({ backends, defaultBackend, cacheMs = 120000, now = () => Date.now() }) {
@@ -117,16 +157,31 @@ export class Advisor {
 
   async advise(panelText, backend = this.defaultBackend) {
     validatePrompt(panelText);
-    const ask = this.backends[backend];
-    if (!Object.hasOwn(this.backends, backend) || !ask) {
-      const message = `Unknown AI backend: ${backend}. Available: ${this.names().join(', ')}`;
-      throw Object.assign(new Error(message), { status: 400 });
-    }
-
     const key = `${backend}\n${panelText}`;
     const cached = this.cache.get(key);
     if (cached && this.now() - cached.at < this.cacheMs) {
       return { ...cached.result, cached: true };
+    }
+    const answer = await this.#run(backend, wrapPrompt(panelText));
+    const result = { ...answer, cached: false };
+    this.cache.set(key, { at: Date.parse(answer.createdAt), result });
+    return result;
+  }
+
+  async runTask({ prompt, verification: requestedVerification, backend = this.defaultBackend }) {
+    validatePrompt(prompt);
+    const verification = normalizeVerification(requestedVerification);
+    const answer = await this.#run(backend, wrapTaskPrompt(prompt.trim(), verification));
+    return { ...answer, verification: verification ? verifyTaskAnswer(answer.text, verification) : null };
+  }
+
+  async #run(backend, prompt) {
+    if (typeof backend !== 'string') {
+      throw Object.assign(new Error('backend must be a string'), { status: 400 });
+    }
+    if (!Object.hasOwn(this.backends, backend) || !this.backends[backend]) {
+      const message = `Unknown AI backend: ${backend}. Available: ${this.names().join(', ')}`;
+      throw Object.assign(new Error(message), { status: 400 });
     }
     if (this.busyBackends.has(backend)) {
       const message = `${backend} is already answering a question; try again in a moment`;
@@ -136,18 +191,16 @@ export class Advisor {
     const started = this.now();
     this.busyBackends.add(backend);
     try {
-      const { text, model } = await ask(wrapPrompt(panelText));
+      const ask = this.backends[backend];
+      const { text, model } = await ask(prompt);
       const finished = this.now();
-      const result = {
+      return {
         backend,
         model,
         text,
         createdAt: new Date(finished).toISOString(),
         durationMs: finished - started,
-        cached: false,
       };
-      this.cache.set(key, { at: finished, result });
-      return result;
     } finally {
       this.busyBackends.delete(backend);
     }
