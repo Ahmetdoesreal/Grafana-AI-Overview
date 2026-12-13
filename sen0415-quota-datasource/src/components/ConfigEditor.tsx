@@ -71,7 +71,7 @@ export function ConfigEditor({ onOptionsChange, options }: Props) {
             id="config-editor-ollama-url"
             value={ollama.url ?? ''}
             onChange={(event) => update({ ollama: { ...ollama, url: event.currentTarget.value } })}
-            placeholder="http://127.0.0.1:11434"
+            placeholder="Servisin varsayılanı (OLLAMA_URL)"
             disabled={testing}
             width={40}
           />
@@ -85,7 +85,7 @@ export function ConfigEditor({ onOptionsChange, options }: Props) {
             id="config-editor-ollama-model"
             value={ollama.model ?? ''}
             onChange={(event) => update({ ollama: { ...ollama, model: event.currentTarget.value } })}
-            placeholder="qwen3.5:9b-mtp-nvfp4"
+            placeholder="Servisin varsayılanı (OLLAMA_MODEL)"
             disabled={testing}
             width={40}
           />

@@ -6,7 +6,8 @@ import { ReadingStore } from './store.js';
 import { forecastWindow } from './forecast.js';
 import { readInWorker } from './provider-worker.js';
 import { Advisor, askCodex, askOllama } from './ai.js';
-import { ollamaConnection, testOllama } from './ollama.js';
+import { OLLAMA_DEFAULTS, ollamaConnection, testOllama } from './ollama.js';
+import { httpError } from './errors.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MINUTE_MS = 60000;
@@ -42,14 +43,14 @@ async function readJsonBody(req, limit = 16 * 1024) {
   for await (const chunk of req) {
     size += chunk.length;
     if (size > limit) {
-      throw Object.assign(new Error('Request body too large'), { status: 413 });
+      throw httpError(413, 'İstek gövdesi çok büyük.');
     }
     chunks.push(chunk);
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
   } catch {
-    throw Object.assign(new Error('Body is not valid JSON'), { status: 400 });
+    throw httpError(400, 'İstek gövdesi geçerli JSON değil.');
   }
 }
 
@@ -63,19 +64,19 @@ function sendJson(res, status, body) {
 
 async function handleAi(req, res, operation, originAllowed) {
   if (req.method !== 'POST') {
-    return sendJson(res, 405, { error: 'Use POST' });
+    return sendJson(res, 405, { error: 'Bu adres yalnızca POST kabul eder.' });
   }
   // Accept Grafana's preflighted JSON requests and local tools without Origin.
   if (!originAllowed) {
-    return sendJson(res, 403, { error: 'Origin not allowed' });
+    return sendJson(res, 403, { error: 'Bu Origin adresine izin verilmiyor (QUOTA_ALLOWED_ORIGINS).' });
   }
   if (!req.headers['content-type']?.startsWith('application/json')) {
-    return sendJson(res, 415, { error: 'Content-Type must be application/json' });
+    return sendJson(res, 415, { error: 'Content-Type application/json olmalı.' });
   }
   try {
     const body = await readJsonBody(req);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return sendJson(res, 400, { error: 'Body must be a JSON object' });
+      return sendJson(res, 400, { error: 'İstek gövdesi bir JSON nesnesi olmalı.' });
     }
     const result = await operation(body);
     return sendJson(res, 200, result);
@@ -90,7 +91,7 @@ async function handleUsage(res, params, cache, store) {
   const names = requested ? requested.split(',').map((name) => name.trim()).filter(Boolean) : available;
   const unknown = names.filter((name) => !available.includes(name));
   if (unknown.length) {
-    return sendJson(res, 400, { error: `Unknown provider: ${unknown.join(', ')}`, providers: available });
+    return sendJson(res, 400, { error: `Bilinmeyen sağlayıcı: ${unknown.join(', ')}`, providers: available });
   }
 
   let refreshMs;
@@ -99,7 +100,7 @@ async function handleUsage(res, params, cache, store) {
     const validInterval = Number.isInteger(interval) && interval >= 1 && interval <= 60;
     if (names.length !== 1 || !validInterval) {
       return sendJson(res, 400, {
-        error: 'refreshMinutes must be a whole number from 1 to 60 for a single provider',
+        error: 'refreshMinutes tek bir sağlayıcı için 1–60 arasında tam sayı olmalı.',
       });
     }
     refreshMs = interval * MINUTE_MS;
@@ -154,10 +155,10 @@ export function createApp({ cache, store, allowedOrigins, advisor, ollama }) {
         return await handleAi(req, res, (body) => testOllama(ollamaConnection(body.ollama, ollama)), originAllowed);
       }
       if (pathname === '/api/ai/advise' || pathname === '/api/ai/ollama/test') {
-        return sendJson(res, 404, { error: 'AI backend is not configured' });
+        return sendJson(res, 404, { error: 'Yapay zekâ motoru yapılandırılmamış.' });
       }
       if (req.method !== 'GET') {
-        return sendJson(res, 405, { error: 'Method not allowed' });
+        return sendJson(res, 405, { error: 'Bu adres yalnızca GET kabul eder.' });
       }
 
       switch (pathname) {
@@ -172,7 +173,7 @@ export function createApp({ cache, store, allowedOrigins, advisor, ollama }) {
         case '/api/history':
           return sendJson(res, 200, history(searchParams, store));
         default:
-          return sendJson(res, 404, { error: 'Not found' });
+          return sendJson(res, 404, { error: 'Bulunamadı.' });
       }
     } catch (err) {
       return sendJson(res, 500, { error: err.message });
@@ -186,6 +187,7 @@ function main() {
   const store = new ReadingStore(process.env.QUOTA_DB || join(ROOT, 'data', 'quota.sqlite'));
   const claudeCwd = process.env.CLAUDE_USAGE_CWD || resolve(ROOT, '..');
 
+  // Default intervals are repeated in the data source's QueryEditor (defaultMinutes) and the READMEs.
   const cache = new ProviderCache({
     store,
     providers: {
@@ -199,8 +201,8 @@ function main() {
   });
 
   const ollama = {
-    url: process.env.OLLAMA_URL || 'http://127.0.0.1:11434',
-    model: process.env.OLLAMA_MODEL || 'qwen2.5:3b',
+    url: process.env.OLLAMA_URL || OLLAMA_DEFAULTS.url,
+    model: process.env.OLLAMA_MODEL || OLLAMA_DEFAULTS.model,
   };
   const advisor = new Advisor({
     defaultBackend: process.env.AI_BACKEND || 'codex',

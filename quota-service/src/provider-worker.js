@@ -4,22 +4,25 @@ import { readAntigravity } from './providers/antigravity.js';
 import { readClaude } from './providers/claude.js';
 import { readCodex } from './providers/codex.js';
 
+// `requires` lists other commands the reader runs (Claude's /usage screen is read through a Python PTY helper).
 const readers = new Map([
   ['antigravity', { command: 'agy', minimum: '1.5.22', read: readAntigravity }],
-  ['claude', { command: 'claude', read: readClaude }],
+  ['claude', { command: 'claude', requires: ['python3'], read: readClaude }],
   ['codex', { command: 'codex', read: readCodex }],
 ]);
 
+// This file is both the module server.js imports (readInWorker below) and the worker's entry point:
+// readInWorker starts a Worker on this same URL, and this block runs only inside that worker.
 if (!isMainThread) {
   const { provider, options } = workerData;
   const reader = readers.get(provider);
   if (!reader) {
-    throw new Error(`Unknown provider: ${provider}`);
+    throw new Error(`Bilinmeyen sağlayıcı: ${provider}`);
   }
-  const { command, minimum, read } = reader;
+  const { command, minimum, requires = [], read } = reader;
   const cliVersion = await checkCli(command, { minimum });
-  if (provider === 'claude') {
-    await checkCli('python3');
+  for (const dependency of requires) {
+    await checkCli(dependency);
   }
   try {
     const reading = await read(options);
@@ -39,6 +42,6 @@ export function readInWorker(provider, options) {
     worker.once('message', resolve);
     worker.once('messageerror', reject);
     worker.once('error', reject);
-    worker.once('exit', (code) => reject(new Error(`${provider} worker exited before returning a reading (${code})`)));
+    worker.once('exit', (code) => reject(new Error(`${provider} worker'ı ölçüm döndürmeden kapandı (çıkış kodu ${code}).`)));
   });
 }

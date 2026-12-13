@@ -1,6 +1,7 @@
 import { DataSourceJsonData } from '@grafana/data';
 import { DataQuery } from '@grafana/schema';
 
+// The two plugins are built separately, so these provider lists are also kept in sen0415-quota-panel/src/model.ts.
 export type ProviderName = 'claude' | 'codex' | 'antigravity';
 export const PROVIDERS: ProviderName[] = ['claude', 'codex', 'antigravity'];
 export const PROVIDER_LABELS: Record<ProviderName, string> = {
@@ -30,6 +31,7 @@ export const DEFAULT_QUERY: Partial<QuotaQuery> = {
   group: '',
 };
 
+/** Also in sen0415-quota-panel/src/components/QuotaPanel.tsx and provisioning/datasources/datasources.yml. */
 export const DEFAULT_SERVICE_URL = 'http://127.0.0.1:8787';
 
 export interface QuotaDataSourceOptions extends DataSourceJsonData {

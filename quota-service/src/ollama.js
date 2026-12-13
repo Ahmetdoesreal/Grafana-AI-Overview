@@ -1,4 +1,8 @@
 import { isIP } from 'node:net';
+import { httpError } from './errors.js';
+
+/** Used when OLLAMA_URL / OLLAMA_MODEL are unset. Keep in step with quota-service/README.md. */
+export const OLLAMA_DEFAULTS = { url: 'http://127.0.0.1:11434', model: 'qwen2.5:3b' };
 
 function isLocalHost(hostname) {
   if (hostname === 'localhost' || hostname === '[::1]') {
@@ -25,7 +29,7 @@ function connectionField(value, maxLength, label) {
     return '';
   }
   if (typeof value !== 'string' || value.length > maxLength) {
-    throw Object.assign(new Error(`Geçersiz ${label}.`), { status: 400 });
+    throw httpError(400, `Geçersiz ${label}.`);
   }
   return value.trim();
 }
@@ -33,7 +37,7 @@ function connectionField(value, maxLength, label) {
 /** Keep request overrides on the local network. The operator can configure other hosts in OLLAMA_URL. */
 export function ollamaConnection(input = {}, defaults) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    throw Object.assign(new Error('Geçersiz Ollama bağlantı ayarı.'), { status: 400 });
+    throw httpError(400, 'Geçersiz Ollama bağlantı ayarı.');
   }
   const override = connectionField(input.url, 2048, 'Ollama API adresi').replace(/\/+$/, '');
   const model = connectionField(input.model, 200, 'Ollama model adı') || defaults.model;
@@ -53,9 +57,10 @@ export function ollamaConnection(input = {}, defaults) {
     url.search ||
     url.hash
   ) {
-    const message =
-      'Ollama için yerel bir HTTP(S) adresi girin (ör. http://192.168.1.10:11434). Diğer adresler için OLLAMA_URL kullanın.';
-    throw Object.assign(new Error(message), { status: 400 });
+    throw httpError(
+      400,
+      'Ollama için yerel bir HTTP(S) adresi girin (ör. http://192.168.1.10:11434). Diğer adresler için OLLAMA_URL kullanın.'
+    );
   }
   return { url: url.origin, model };
 }
@@ -78,7 +83,7 @@ export async function testOllama({ url, model }) {
   const taggedModel = model.split('/').at(-1).includes(':') ? model : `${model}:latest`;
   const names = new Set([model, taggedModel]);
   if (!body.models.some((item) => names.has(item?.model) || names.has(item?.name))) {
-    throw Object.assign(new Error(`${model} bu Ollama sunucusunda yüklü değil.`), { status: 404 });
+    throw httpError(404, `${model} bu Ollama sunucusunda yüklü değil.`);
   }
   return { status: 'ok', url, model };
 }

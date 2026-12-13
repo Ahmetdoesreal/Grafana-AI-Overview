@@ -36,6 +36,7 @@ const metricOptions: Array<SelectableValue<HistoryMetric>> = [
   { label: 'Kullanılan kota', value: 'used' },
 ];
 
+// Mirrors the service defaults in quota-service/src/server.js (CLAUDE_/CODEX_/ANTIGRAVITY_REFRESH_MIN).
 const defaultMinutes: Record<ProviderName, number> = {
   claude: 15,
   codex: 5,

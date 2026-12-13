@@ -45,7 +45,7 @@ function parseWindows({ primary, secondary }) {
 export function parseCodexRateLimits(result) {
   const limits = result?.rateLimitsByLimitId?.codex ?? result?.rateLimits;
   if (!limits) {
-    throw new Error('Codex response has no rateLimits');
+    throw new Error('Codex yanıtında rateLimits yok.');
   }
 
   return {
@@ -87,7 +87,7 @@ export async function readCodex({ timeoutMs = 20000 } = {}) {
   });
 
   if (response.error) {
-    throw new Error(`Codex app-server error: ${response.error.message ?? JSON.stringify(response.error)}`);
+    throw new Error(`Codex app-server hatası: ${response.error.message ?? JSON.stringify(response.error)}`);
   }
   return parseCodexRateLimits(response.result);
 }

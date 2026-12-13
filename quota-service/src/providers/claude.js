@@ -55,7 +55,7 @@ export function parseClaudeUsageScreen(text, now = new Date()) {
   const bar = /Current (?:session|week \(([^)]+)\))\s*(\d+(?:\.\d+)?)%\s*used\s*Resets\s+(.+?)\s*\(([A-Za-z_]+\/[A-Za-z_/]+)\)/g;
   const matches = [...flat.matchAll(bar)];
   if (matches.length === 0) {
-    throw new Error('Could not find quota bars on the Claude /usage screen');
+    throw new Error('Claude /usage ekranında kota çubukları bulunamadı.');
   }
 
   // Keep the standard windows first, even if the screen only shows a model-specific limit.

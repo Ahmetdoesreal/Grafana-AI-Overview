@@ -71,7 +71,7 @@ test('codex: an unidentified limit is displayed as unavailable instead of a plan
 });
 
 test('codex: response without rateLimits throws', () => {
-  assert.throws(() => parseCodexRateLimits({}), /no rateLimits/);
+  assert.throws(() => parseCodexRateLimits({}), /rateLimits yok/);
 });
 
 test('antigravity: groups and remaining fraction are converted', () => {
@@ -87,7 +87,7 @@ test('antigravity: groups and remaining fraction are converted', () => {
 });
 
 test('antigravity: failed status throws', () => {
-  assert.throws(() => parseAgyUsage({ status: 'ERROR' }), /did not succeed/);
+  assert.throws(() => parseAgyUsage({ status: 'ERROR' }), /başarısız oldu/);
 });
 
 test('antigravity: groups keep their own windows and missing percentages are unknown', () => {
@@ -136,7 +136,7 @@ test('claude: real /usage screen text is parsed', () => {
 });
 
 test('claude: screen without quota bars throws', () => {
-  assert.throws(() => parseClaudeUsageScreen('Welcome to Claude Code'), /Could not find/);
+  assert.throws(() => parseClaudeUsageScreen('Welcome to Claude Code'), /kota çubukları bulunamadı/);
 });
 
 test('claude: reads the plan from auth status and returns only quota and plan information', async () => {

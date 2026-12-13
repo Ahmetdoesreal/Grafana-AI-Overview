@@ -53,7 +53,7 @@ export class DataSource extends DataSourceApi<QuotaQuery, QuotaDataSourceOptions
       response = await fetch(`${this.serviceUrl}${path}`, { signal });
     } catch {
       throw new Error(
-        `Kota servisine ulaşılamadı (${this.serviceUrl}). Servisi "cd quota-service && npm start" ile başlatın.`
+        `Kota servisine ulaşılamadı (${this.serviceUrl}). Servisi repo kökünde "./start.sh" ile başlatın.`
       );
     }
     const body = await response.json().catch(() => ({}));
@@ -82,7 +82,9 @@ export class DataSource extends DataSourceApi<QuotaQuery, QuotaDataSourceOptions
     }
 
     const providers = query.provider && query.provider !== 'all' ? [query.provider] : PROVIDERS;
-    // Keep provider order stable even when a later request finishes first.
+    // One request per provider, so a slow CLI does not hold back the other cards. Each response stores its
+    // snapshot by index and returns a table of every snapshot received so far; query() keeps the latest
+    // table per target. Indexing (not push) keeps the provider order stable when a later request finishes first.
     const snapshots: ProviderSnapshot[][] = [];
     return providers.map(async (provider, index) => {
       const params = new URLSearchParams({ provider });

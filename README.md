@@ -149,12 +149,67 @@ Yenileme aralığını değiştirmek için **AI kota durumu → Edit → Queries
 kaydırıcısını **1–60 dakika** arasında ayarlayın. Pano kaydedilince seçim de saklanır. Servis, süre dolduktan sonra
 gelen ilk pano sorgusunda CLI'ı çalıştırır.
 
+## Bakım notları
+
+Kodu yeni devralan biri için en kolay gözden kaçacak noktalar.
+
+### Data source ile panel arasındaki tablo sözleşmesi
+
+Data source, **Güncel kota** sorgusunu her kota penceresi için bir satır olan tek bir tabloya çevirir
+([`transform.ts`](sen0415-quota-datasource/src/transform.ts) → `snapshotsToFrame`). Panel bu sütunları **adıyla** okur
+([`model.ts`](sen0415-quota-panel/src/model.ts) → `framesToProviders`). Bir sütunun adı değişirse derleyici hata vermez,
+panel o değeri boş gösterir. Bu yüzden sütunlar iki tarafta birlikte değiştirilmelidir:
+
+| Sütun | Tür | Anlamı |
+|---|---|---|
+| `provider` | metin | `claude`, `codex`, `antigravity` (panel bu sütunu görmezse tabloyu yok sayar) |
+| `availability` | metin | `ok`, `not_in_plan`, `unknown` (panel tabloyu bu sütundan tanır) |
+| `status`, `error`, `plan`, `cliVersion` | metin | Sağlayıcının durumu, son hata, abonelik ve CLI sürümü |
+| `lastSuccessAt` | zaman | Son başarılı okuma |
+| `refreshIntervalSeconds` | sayı | O sağlayıcı için geçerli yenileme aralığı |
+| `groupId`, `group`, `groupDescription` | metin | Model grubu (Antigravity'de birden çok, diğerlerinde tek) |
+| `window`, `label` | metin | Pencere kimliği (`5h`, `weekly`, `weekly:<model>`) ve CLI'daki etiketi |
+| `usedPercent` | sayı | Kullanılan yüzde |
+| `resetsAt` | zaman | Pencerenin sıfırlanacağı an |
+| `averageRatePerHour`, `recentRatePerHour`, `forecastBasis` | sayı / metin | Tahminde kullanılan hızlar ve hangisinin seçildiği |
+| `exhaustsAt`, `willExhaustBeforeReset` | zaman / mantıksal | Tükenme tahmini |
+
+Grubu olmayan (henüz okunamamış ya da hata veren) bir sağlayıcı yalnızca `provider`, durum sütunları ve
+`availability: unknown` içeren tek bir satırla gelir. Böylece panel hata mesajını yine gösterebilir.
+
+### Birden çok yerde tutulan değerler
+
+İki eklenti ayrı derlendiği için bazı sabitler kopyalanmıştır. Birini değiştirirken diğerlerini de değiştirin
+(her kopyanın yanında diğerinin yerini söyleyen bir yorum vardır):
+
+| Değer | Yerler |
+|---|---|
+| Sağlayıcı listesi, sırası ve başlıkları | `sen0415-quota-datasource/src/types.ts`, `sen0415-quota-panel/src/model.ts` |
+| Pencere başlıkları (`5 saatlik`, `Haftalık`) | datasource `transform.ts`, panel `model.ts` |
+| Servis adresi `http://127.0.0.1:8787` | datasource `types.ts`, panel `QuotaPanel.tsx`, `provisioning/datasources/datasources.yml` |
+| Varsayılan yenileme aralıkları (15 / 5 / 10 dk) | `quota-service/src/server.js`, datasource `QueryEditor.tsx`, README'ler |
+| Geliştirici adları | iki eklentideki `constants.ts` |
+
+### Yeni bir sağlayıcı eklemek
+
+1. `quota-service/src/providers/<ad>.js`: CLI'ı çalıştıran `read<Ad>()` ve çıktıyı `{ plan, groups[] }` biçimine
+   çeviren saf bir `parse…()` fonksiyonu. Gerçek bir CLI çıktısını `test/fixtures/` altına koyup ayrıştırıcıyı test edin.
+2. `quota-service/src/provider-worker.js`: `readers` tablosuna komut adı, gerekiyorsa en düşük sürüm (`minimum`) ve
+   ek komutlar (`requires`).
+3. `quota-service/src/server.js`: `ProviderCache` içindeki `providers` listesine, kendi `*_REFRESH_MIN` değişkeniyle.
+4. Data source: `types.ts` içindeki `ProviderName`, `PROVIDERS`, `PROVIDER_LABELS` ve `QueryEditor.tsx` içindeki
+   `defaultMinutes`.
+5. Panel: `model.ts` içindeki `ProviderName`, `PROVIDER_ORDER`, `PROVIDER_TITLES`; `ProviderCard.tsx` içindeki
+   `providerVisuals` (logo ve renk) ve `src/img/` altına logo.
+6. Birden çok model grubu seçilebilecekse Antigravity'ye özel kontrolleri genişletin: `model.ts` → `visibleGroups`,
+   `ProviderCard.tsx` → `multiple`, `ai.ts` → `showGroup`.
+
 ## Testler
 
 ```bash
-cd quota-service && npm test                 # 32 test: CLI kontrolü, ayrıştırıcılar, tahmin, önbellek, HTTP, AI ucu
-cd sen0415-quota-panel && npm run test:ci    # 11 test: veri modeli, AI sorusu
-cd sen0415-quota-datasource && npm run test:ci  # 7 test: DataFrame dönüşümleri ve bağımsız yenileme
+cd quota-service && npm test                 # 33 test: CLI kontrolü, ayrıştırıcılar, tahmin, önbellek, HTTP, AI ucu
+cd sen0415-quota-panel && npm run test:ci    # 14 test: veri modeli, AI sorusu
+cd sen0415-quota-datasource && npm run test:ci  # 8 test: DataFrame dönüşümleri ve bağımsız yenileme
 ```
 
 Ayrıştırıcı testleri, gerçek CLI çıktılarından alınmış örneklerle çalışır (`quota-service/test/fixtures/`).
@@ -175,7 +230,7 @@ Her iki eklentide `npm run typecheck` ve `npm run lint` temiz geçer. Playwright
 | **AI** | Panel JS kodunda Grafana verisinden soru hazırlanıyor, model tavsiye veriyor. Codex kendi kotasını harcayarak kotaları yorumluyor; tahmin ise açıklanabilir bir formülle hesaplanıyor, model yalnızca yorumluyor. Ollama ile yerel model seçeneği var. |
 | **GitHub (1)** | https://github.com/Ahmetdoesreal/Grafana-AI-Overview |
 | **Documentation (1)** | Bu README ve [servis README'si](quota-service/README.md) |
-| **Test (1)** | 50 birim testi (servis, panel, data source) |
+| **Test (1)** | 55 birim testi (servis, panel, data source) |
 | **Good code** | Bağımlılıksız servis; ayrıştırma, tahmin ve dönüşümler test edilebilir saf fonksiyonlar |
 
 Talep etmediklerimiz: WebSocket (5), Superset (5). YouTube (1): demo videosu yüklenirse bağlantısı buraya eklenecek.

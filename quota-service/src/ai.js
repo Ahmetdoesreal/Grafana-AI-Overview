@@ -1,6 +1,8 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { httpError } from './errors.js';
+import { OLLAMA_DEFAULTS } from './ollama.js';
 import { runCommand } from './run.js';
 
 export const MAX_PROMPT_CHARS = 4000;
@@ -53,7 +55,7 @@ export async function askCodex(prompt, { timeoutMs = 90000 } = {}) {
     );
     const text = (await readFile(out, 'utf8')).trim();
     if (!text) {
-      throw new Error('Codex returned an empty answer');
+      throw new Error('Codex boş bir yanıt döndürdü.');
     }
     return { text, model: 'codex' };
   } finally {
@@ -64,8 +66,8 @@ export async function askCodex(prompt, { timeoutMs = 90000 } = {}) {
 /** Ask a local Ollama model through its HTTP API. */
 export async function askOllama(prompt, options = {}) {
   const {
-    url = 'http://127.0.0.1:11434',
-    model = 'qwen2.5:3b',
+    url = OLLAMA_DEFAULTS.url,
+    model = OLLAMA_DEFAULTS.model,
     timeoutMs = 90000,
     fetchImpl = fetch,
   } = options;
@@ -79,26 +81,25 @@ export async function askOllama(prompt, options = {}) {
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    throw new Error(`Ollama is not reachable at ${url}: ${err.message}`);
+    throw new Error(`Ollama'ya ulaşılamadı (${url}). ${err.message}`, { cause: err });
   }
   if (!res.ok) {
-    throw new Error(`Ollama returned ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    throw new Error(`Ollama ${res.status} döndürdü: ${(await res.text()).slice(0, 200)}`);
   }
   const body = await res.json();
   const text = (body.response ?? '').trim();
   if (!text) {
-    throw new Error('Ollama returned an empty answer');
+    throw new Error('Ollama boş bir yanıt döndürdü.');
   }
   return { text, model: body.model ?? model };
 }
 
 function validatePrompt(panelText) {
   if (typeof panelText !== 'string' || !panelText.trim()) {
-    throw Object.assign(new Error('prompt is required'), { status: 400 });
+    throw httpError(400, 'Soru (prompt) boş olamaz.');
   }
   if (panelText.length > MAX_PROMPT_CHARS) {
-    const message = `prompt is longer than ${MAX_PROMPT_CHARS} characters`;
-    throw Object.assign(new Error(message), { status: 400 });
+    throw httpError(400, `Soru ${MAX_PROMPT_CHARS} karakterden uzun olamaz.`);
   }
 }
 
@@ -124,8 +125,7 @@ export class Advisor {
     validatePrompt(panelText);
     const ask = this.backends[backend];
     if (!Object.hasOwn(this.backends, backend) || !ask) {
-      const message = `Unknown AI backend: ${backend}. Available: ${this.names().join(', ')}`;
-      throw Object.assign(new Error(message), { status: 400 });
+      throw httpError(400, `Bilinmeyen yapay zekâ motoru: ${backend}. Seçenekler: ${this.names().join(', ')}`);
     }
 
     const key = JSON.stringify([backend, connection?.url, connection?.model, panelText]);
@@ -134,8 +134,7 @@ export class Advisor {
       return { ...cached.result, cached: true };
     }
     if (this.busyBackends.has(backend)) {
-      const message = `${backend} is already answering a question; try again in a moment`;
-      throw Object.assign(new Error(message), { status: 429 });
+      throw httpError(429, `${backend} şu an başka bir soruyu yanıtlıyor. Biraz sonra tekrar deneyin.`);
     }
 
     const started = this.now();

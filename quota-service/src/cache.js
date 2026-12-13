@@ -38,7 +38,7 @@ export class ProviderCache {
   async get(name, refreshMs) {
     const provider = this.providers[name];
     if (!provider) {
-      throw new Error(`Unknown provider: ${name}`);
+      throw new Error(`Bilinmeyen sağlayıcı: ${name}`);
     }
     const entry = this.state.get(name) ?? {};
     const intervalMs = refreshMs ?? provider.ttlMs;

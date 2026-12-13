@@ -7,6 +7,7 @@ const groupLabels: Record<string, string> = {
   'claude-and-gpt-models': 'Claude/GPT',
 };
 
+// Same wording as windowTitle() in sen0415-quota-panel/src/model.ts.
 const windowLabels: Record<string, string> = {
   '5h': '5 saatlik',
   weekly: 'Haftalık',
@@ -123,6 +124,7 @@ export function historyToFrames(
       continue;
     }
     const { provider, groupId, windowId } = reading;
+    // Stored readings keep only the group id, so the history filter matches ids (e.g. gemini-models), not names.
     if (!groupMatches({ id: groupId, name: groupId }, groupFilter)) {
       continue;
     }

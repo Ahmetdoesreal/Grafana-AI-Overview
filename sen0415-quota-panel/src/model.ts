@@ -1,5 +1,6 @@
 import { DataFrame } from '@grafana/data';
 
+// The two plugins are built separately, so these provider lists are also kept in sen0415-quota-datasource/src/types.ts.
 export type ProviderName = 'claude' | 'codex' | 'antigravity';
 export type Availability = 'ok' | 'not_in_plan' | 'unknown';
 export type ProviderStatus = 'ok' | 'stale' | 'error' | 'pending' | 'missing';
@@ -43,7 +44,7 @@ export const PROVIDER_TITLES: Record<ProviderName, string> = {
   antigravity: 'Antigravity',
 };
 
-/** "5h" → "5 saatlik", "weekly" → "Haftalık", "weekly:fable" (label "Current week (Fable)") → "Haftalık · Fable". */
+/** Same wording as windowLabels in sen0415-quota-datasource/src/transform.ts. "5h" → "5 saatlik", "weekly" → "Haftalık", "weekly:fable" (label "Current week (Fable)") → "Haftalık · Fable". */
 export function windowTitle(id: string, label?: string | null): string {
   if (id === '5h') {
     return '5 saatlik';

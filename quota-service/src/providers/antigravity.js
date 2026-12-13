@@ -38,7 +38,7 @@ function parseGroup({ name, description, buckets }) {
 export function parseAgyUsage(json) {
   const groups = json?.command?.data?.groups;
   if (json?.status !== 'SUCCESS' || !Array.isArray(groups)) {
-    throw new Error(`agy usage did not succeed (status: ${json?.status ?? 'unknown'})`);
+    throw new Error(`agy usage başarısız oldu (durum: ${json?.status ?? 'bilinmiyor'}).`);
   }
   return { plan: null, groups: groups.map(parseGroup) };
 }
@@ -49,7 +49,7 @@ export async function readAntigravity({ timeoutMs = 30000 } = {}) {
   try {
     json = JSON.parse(stdout);
   } catch {
-    throw new Error('agy usage returned non-JSON output');
+    throw new Error('agy usage JSON olmayan bir çıktı döndürdü.');
   }
   return parseAgyUsage(json);
 }

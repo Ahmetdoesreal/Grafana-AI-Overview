@@ -10,6 +10,7 @@ import { DeveloperCredit } from './DeveloperCredit';
 import { AiAdvice } from './AiAdvice';
 import type { OllamaConnection } from '../ai';
 
+// Same default as DEFAULT_SERVICE_URL in sen0415-quota-datasource/src/types.ts.
 const DEFAULT_SERVICE_URL = 'http://127.0.0.1:8787';
 
 const getStyles = (theme: GrafanaTheme2) => ({

@@ -27,9 +27,9 @@ export function runCommand(cmd, args, { input, timeoutMs = 20000, until, cwd, en
       resolve(value);
     };
 
-    const timer = setTimeout(() => finish(new Error(`${cmd} timed out after ${timeoutMs} ms`)), timeoutMs);
+    const timer = setTimeout(() => finish(new Error(`${cmd} ${timeoutMs} ms içinde yanıt vermedi.`)), timeoutMs);
 
-    child.on('error', (err) => finish(new Error(`${cmd} could not start: ${err.message}`, { cause: err })));
+    child.on('error', (err) => finish(new Error(`${cmd} başlatılamadı: ${err.message}`, { cause: err })));
     child.stdin.on('error', (err) => {
       // An older CLI may exit before reading stdin. The close handler reports its actual error.
       if (err.code !== 'EPIPE') {
@@ -54,8 +54,8 @@ export function runCommand(cmd, args, { input, timeoutMs = 20000, until, cwd, en
         finish(null, stdout);
         return;
       }
-      const context = until === undefined ? '' : ' before producing a result';
-      finish(new Error(`${cmd} exited with ${code}${context}: ${stderr.trim().slice(0, 300)}`));
+      const context = until === undefined ? '' : ', sonuç üretmeden';
+      finish(new Error(`${cmd} ${code} koduyla çıktı${context}: ${stderr.trim().slice(0, 300)}`));
     });
 
     if (input !== undefined) {
