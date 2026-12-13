@@ -15,7 +15,7 @@ Görseller örnek kota verileriyle alınmıştır. Tam çözünürlükte açmak 
 
 [![Kalan kota geçmişi ve sağlayıcı lejantı](teslim/ekran-goruntusu-kalan-kota.png)](teslim/ekran-goruntusu-kalan-kota.png?raw=true)
 
-**Demo videosu:** [teslim/demo-video.mp4](teslim/demo-video.mp4) (1 dk 38 sn, 1080p, altyazılı). Videoda kota kartları,
+**Demo videosu:** [YouTube](https://youtu.be/gNOlZMuksfg) · [teslim/demo-video.mp4](teslim/demo-video.mp4) (1 dk 38 sn, 1080p, altyazılı). Videoda kota kartları,
 panel ve sorgu ayarları, kalan kota geçmişi, Codex'in **Yorumla** yanıtı ve Ollama bağlantı testi gösteriliyor.
 
 **İçindekiler:** [Özellikler](#özellikler) · [Mimari](#mimari) · [Gereksinimler](#gereksinimler) ·
@@ -251,11 +251,12 @@ eklentide de `npm run typecheck` ve `npm run lint` temiz geçer. Playwright e2e 
 | **Additional panel (1)** | Aynı data source ile çizilen kalan kota geçmişi paneli |
 | **AI** | Panel JS kodunda Grafana verisinden soru hazırlanıyor, model tavsiye veriyor. Codex kendi kotasını harcayarak kotaları yorumluyor. Tahmin açıklanabilir bir formülle hesaplanıyor, model yalnızca yorumluyor. Ollama ile yerel model seçeneği var. |
 | **GitHub (1)** | https://github.com/Ahmetdoesreal/Grafana-AI-Overview |
+| **YouTube (1)** | Demo videosu: https://youtu.be/gNOlZMuksfg |
 | **Documentation (1)** | Bu README ve [servis README'si](quota-service/README.md) |
 | **Test (1)** | 55 birim testi (servis, panel, data source) |
 | **Good code** | Bağımlılıksız servis; ayrıştırma, tahmin ve dönüşümler test edilebilir saf fonksiyonlar; [bakım notları](#bakım-notları) |
 
-Talep etmediklerimiz: WebSocket (5), Superset (5), YouTube (1).
+Talep etmediklerimiz: WebSocket (5), Superset (5).
 
 ## Bilinen sınırlamalar
 
