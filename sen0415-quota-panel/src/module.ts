@@ -19,14 +19,14 @@ export const plugin = new PanelPlugin<QuotaOptions>(QuotaPanel).setPanelOptions(
     .addSliderInput({
       path: 'warningThreshold',
       name: 'Uyarı eşiği (%)',
-      description: 'Kullanım bu değeri geçince çubuk turuncu olur',
+      description: 'Kullanım uyarı eşiğine ulaştığında çubuk turuncu olur.',
       defaultValue: 70,
       settings: { min: 0, max: 100, step: 5 },
     })
     .addSliderInput({
       path: 'criticalThreshold',
       name: 'Kritik eşik (%)',
-      description: 'Kullanım bu değeri geçince çubuk kırmızı olur',
+      description: 'Kullanım kritik eşiğe ulaştığında çubuk kırmızı olur.',
       defaultValue: 90,
       settings: { min: 0, max: 100, step: 5 },
     })
@@ -43,14 +43,14 @@ export const plugin = new PanelPlugin<QuotaOptions>(QuotaPanel).setPanelOptions(
     })
     .addBooleanSwitch({
       path: 'showAiAdvice',
-      name: 'AI yorumunu göster',
+      name: 'Yapay zekâ yorumunu göster',
       category: ['Yapay zekâ'],
       defaultValue: true,
     })
     .addRadio({
       path: 'aiBackend',
-      name: 'AI motoru',
-      description: 'Codex, izlenen Codex kotasından harcar; Ollama yerel modelle çalışır.',
+      name: 'Varsayılan model',
+      description: 'Codex kendi kotasını kullanır. Ollama yerel çalışır.',
       category: ['Yapay zekâ'],
       defaultValue: 'codex',
       settings: {

@@ -66,8 +66,8 @@ export const QuotaPanel: React.FC<PanelProps<QuotaOptions>> = ({ data, options, 
         </div>
       ) : (
         <div className={styles.empty} data-testid="quota-panel-no-data">
-          Kota verisi yok. Panelin veri kaynağı olarak <b>AI Kota Servisi</b> seçin ve sorgu türünü <b>Güncel kota</b>{' '}
-          yapın.
+          Kota verisini görmek için veri kaynağı olarak <b>AI Kota Servisi</b>’ni seçin ve sorgu türünü{' '}
+          <b>Güncel kota</b> olarak ayarlayın.
         </div>
       )}
       {hasQuotaTable && options.showAiAdvice && (

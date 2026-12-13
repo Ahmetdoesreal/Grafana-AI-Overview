@@ -48,7 +48,7 @@ function adviceDetails(result: AdviceResult, now: number): string {
     parts.push(model);
   }
   parts.push(formatClock(Date.parse(createdAt), now));
-  parts.push(cached ? 'önbellekten' : `${(durationMs / 1000).toFixed(1)} sn`);
+  parts.push(cached ? 'önbellekten' : `${(durationMs / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sn`);
   return parts.join(' · ');
 }
 
@@ -73,8 +73,6 @@ export const AiAdvice: React.FC<Props> = ({ providers, backend, serviceUrl, now 
     }
   };
 
-  const label = AI_BACKEND_LABELS[backend];
-
   return (
     <div className={styles.box} data-testid="ai-advice">
       <div className={styles.row}>
@@ -85,15 +83,15 @@ export const AiAdvice: React.FC<Props> = ({ providers, backend, serviceUrl, now 
           disabled={loading || !hasData}
           variant="secondary"
         >
-          {loading ? `${label} düşünüyor…` : `Yorumla (${label}'e sor)`}
+          {loading ? 'Yorum alınıyor…' : 'Yorumla'}
         </Button>
         <span className={styles.hint}>
           {backend === 'codex'
-            ? 'Not: Bu yorum, yukarıda izlediğin Codex kotasından biraz yer.'
-            : 'Yerel model: kota harcamaz.'}
+            ? 'Kota yorumu için Codex kotası kullanılır.'
+            : 'Ollama yerel çalışır ve kota kullanmaz.'}
         </span>
       </div>
-      {error && <div className={styles.error}>Yorum alınamadı: {error}</div>}
+      {error && <div className={styles.error}>Kota yorumu alınamadı. {error}</div>}
       {result && (
         <>
           <div className={styles.answer} data-testid="ai-advice-answer">

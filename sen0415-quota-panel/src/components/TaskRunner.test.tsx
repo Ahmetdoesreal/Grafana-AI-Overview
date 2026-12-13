@@ -21,10 +21,10 @@ test('runs a prompted task from the panel and shows the verification result', as
   globalThis.fetch = fetchTask;
 
   render(<TaskRunner defaultBackend="ollama" serviceUrl="http://localhost:8787/" />);
-  fireEvent.click(screen.getByText('AI görev çalıştır'));
-  fireEvent.change(screen.getByLabelText('Görev'), { target: { value: 'Üç öneri yaz.' } });
+  fireEvent.click(screen.getByText('Prompt yaz'));
+  fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'Üç öneri yaz.' } });
   fireEvent.click(screen.getByLabelText('JSON çıktısını doğrula'));
-  fireEvent.click(screen.getByRole('button', { name: 'Görevi çalıştır' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Promptu gönder' }));
 
   expect(screen.getByRole('button', { name: 'Çalışıyor…' })).toBeDisabled();
   expect(await screen.findByText('Yanıt alındı')).toBeVisible();

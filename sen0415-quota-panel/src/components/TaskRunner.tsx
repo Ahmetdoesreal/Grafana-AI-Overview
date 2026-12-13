@@ -98,15 +98,15 @@ export const TaskRunner: React.FC<Props> = ({ defaultBackend, serviceUrl }) => {
 
   return (
     <details className={styles.box} data-testid="task-runner">
-      <summary className={styles.summary}>AI görev çalıştır</summary>
+      <summary className={styles.summary}>Prompt yaz</summary>
       <form onSubmit={submit}>
         <fieldset className={styles.fields} disabled={running}>
-          <Field label="Görev" htmlFor={`${id}-prompt`}>
+          <Field label="Prompt" htmlFor={`${id}-prompt`}>
             <TextArea
               id={`${id}-prompt`}
               value={prompt}
               onChange={(event) => setPrompt(event.currentTarget.value)}
-              placeholder="Örn. Bir Grafana panelini daha okunur hâle getirmek için üç öneri yaz."
+              placeholder="Bir Grafana panelini daha okunur hâle getirmek için üç öneri yaz."
               rows={3}
               maxLength={4000}
               required
@@ -115,13 +115,13 @@ export const TaskRunner: React.FC<Props> = ({ defaultBackend, serviceUrl }) => {
           <div className={styles.row}>
             <RadioButtonGroup<AiBackend>
               id={`${id}-backend`}
-              aria-label="Görev modeli"
+              aria-label="Yapay zekâ modeli"
               options={backendOptions}
               value={backend}
               onChange={setSelectedBackend}
             />
             <span className={styles.hint}>
-              {backend === 'codex' ? 'Codex kotasından harcar.' : 'Yerel model kota harcamaz.'}
+              {backend === 'codex' ? 'Bu istek Codex kotasını kullanır.' : 'Ollama yerel çalışır ve kota kullanmaz.'}
             </span>
           </div>
           <div>
@@ -160,31 +160,33 @@ export const TaskRunner: React.FC<Props> = ({ defaultBackend, serviceUrl }) => {
           )}
           <div>
             <Button type="submit" size="sm" icon={running ? 'spinner' : undefined} disabled={running || !prompt.trim()}>
-              {running ? 'Çalışıyor…' : 'Görevi çalıştır'}
+              {running ? 'Çalışıyor…' : 'Promptu gönder'}
             </Button>
           </div>
         </fieldset>
       </form>
       {running && (
         <span className={styles.hint} role="status">
-          Model yanıtı bekleniyor.
+          Modelden yanıt bekleniyor.
         </span>
       )}
       {state.status === 'error' && (
         <div className={styles.error} role="alert">
-          Görev başarısız. {state.message}
+          Görev tamamlanamadı. {state.message}
         </div>
       )}
       {result && (
         <div className={styles.result}>
           <div role="status">
-            <strong>Yanıt alındı</strong> · {result.model} ·{' '}
+            <strong>Yanıt alındı</strong> · {result.model === 'codex' ? AI_BACKEND_LABELS.codex : result.model} ·{' '}
             {(result.durationMs / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sn
             {checks && (
               <div className={checks.validJson && checks.itemCountMatches ? styles.hint : styles.error}>
                 {Number(checks.validJson) + Number(checks.itemCountMatches)}/2 koşul sağlandı.{' '}
-                {checks.validJson ? 'Geçerli JSON.' : 'Geçersiz JSON.'}{' '}
-                {checks.itemCountMatches ? 'Öğe sayısı doğru.' : 'Beklenen liste veya öğe sayısı bulunamadı.'}
+                {checks.validJson ? 'Yanıt JSON biçimine uygun.' : 'JSON ayrıştırılamadı.'}{' '}
+                {checks.itemCountMatches
+                  ? 'Liste beklenen sayıda öğe içeriyor.'
+                  : 'Liste bulunamadı veya öğe sayısı beklenenden farklı.'}
               </div>
             )}
           </div>

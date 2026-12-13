@@ -34,7 +34,7 @@ Görseller örnek kota verileriyle alınmıştır. Tam çözünürlükte açmak 
 - **Yorumla (AI):** Panel, Grafana'dan aldığı veriden soruyu kendi kodunda hazırlar ve modele sorar. Varsayılan model
   **Codex**: kota monitörü, tavsiyeyi izlediği kotalardan birine sorar ve bunu yaparken o kotadan biraz harcar.
   Panel ayarından yerel bir **Ollama** modeline geçilebilir.
-- **AI görev çalıştır:** Panodan Codex veya yerel Ollama'ya bir metin görevi gönderir. Panel görev durumunu,
+- **Prompt yaz:** Panodan Codex veya yerel Ollama'ya bir metin görevi gönderir. Panel görev durumunu,
   yanıtı ve süreyi gösterir. İsteğe bağlı JSON doğrulaması, yanıtın geçerli JSON olup olmadığını ve seçilen liste
   alanında beklenen sayıda öğe bulunup bulunmadığını kontrol eder.
 - **Geçmiş:** Her ölçüm SQLite'a kaydedilir. İkinci panel kalan kotayı çizer. %100 tam kotadır ve kullanım arttıkça
@@ -80,8 +80,8 @@ Grafana onu hemen gösterir. Aynı sağlayıcıya eş zamanlı gelen istekler te
   - **Antigravity CLI** `agy` **≥ 1.5.22** (`agy usage` bu sürümle geldi)
 - İsteğe bağlı: [Ollama](https://ollama.com) ve bir model (varsayılan `qwen2.5:3b`)
 
-Kota okumak model kotası harcamaz (`/usage`, `rateLimits/read` ve `agy usage` sıfır token kullanır). **Yorumla** ve
-**AI görev çalıştır**, Codex seçiliyse Codex kotasından harcar.
+Kota okuma komutları (`/usage`, `rateLimits/read` ve `agy usage`) model kotası kullanmaz. **Yorumla** ve
+**Prompt yaz** bölümlerinden Codex'e gönderilen istekler Codex kotasını kullanır.
 
 ## Kurulum ve çalıştırma
 
@@ -137,7 +137,7 @@ Geliştirme sırasında `npm run dev` kodu izleyip yeniden derler. `plugin.json`
 
 | Nerede | Ayar |
 |---|---|
-| Panel seçenekleri | Kullanılan / kalan gösterimi, uyarı ve kritik eşikleri, tahmini göster, varsayılan Antigravity grubu, AI yorumunu göster, AI motoru (Codex / Ollama) |
+| Panel seçenekleri | Kullanılan / kalan gösterimi, uyarı ve kritik eşikleri, tükenme tahmini, varsayılan Antigravity grubu, yapay zekâ yorumu ve varsayılan model (Codex veya Ollama) |
 | Data source sorgusu | Veri türü (güncel kota tablosu / geçmiş zaman serisi), sağlayıcı, grup (`$degisken` alabilir) ve sağlayıcı başına yenileme aralığı |
 | Data source değişken sorgusu | `providers`, `groups(antigravity)` |
 | Servis ortam değişkenleri | Port, yenileme aralıkları, `AI_BACKEND`, `OLLAMA_URL`, `OLLAMA_MODEL` ([liste](quota-service/README.md#configuration-environment-variables)) |
@@ -148,10 +148,10 @@ gelen ilk pano sorgusunda CLI'ı çalıştırır.
 
 ### Görev demosu
 
-1. Panelde **AI görev çalıştır** bölümünü açın ve modeli seçin.
-2. `Bir Grafana panelini daha okunur hâle getirmek için üç kısa öneri yaz.` promptunu girin.
+1. Panelde **Prompt yaz** bölümünü açın ve modeli seçin.
+2. `Bir Grafana panelini daha okunur hâle getirmek için üç kısa öneri yaz.` promptunu yazın.
 3. **JSON çıktısını doğrula** seçeneğini açın. `oneriler` liste alanını ve `3` öğe sayısını kullanın.
-4. **Görevi çalıştır** düğmesine basın. Yanıtla birlikte süre ve sağlanan koşul sayısı görünür.
+4. **Promptu gönder** düğmesine basın. Yanıtla birlikte süre ve sağlanan koşul sayısı görünür.
 
 ## Testler
 
