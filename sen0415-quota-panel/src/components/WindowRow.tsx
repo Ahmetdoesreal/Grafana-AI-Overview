@@ -81,14 +81,17 @@ function rateTooltip(quota: WindowView, expired: boolean): string {
   if (expired) {
     return 'Son ölçüm önceki kota penceresine ait';
   }
-  const rates = [];
+  const rates: string[] = [];
   if (quota.averageRatePerHour !== null) {
     rates.push(`Ortalama hız: saatte %${quota.averageRatePerHour}`);
   }
   if (quota.recentRatePerHour !== null) {
     rates.push(`Son dönem hızı: saatte %${quota.recentRatePerHour}`);
   }
-  return rates.join(' · ') || 'Hız bilgisi yok';
+  if (rates.length === 0) {
+    return 'Hız bilgisi yok';
+  }
+  return rates.join(' · ');
 }
 
 export const WindowRow: React.FC<Props> = ({ quota, options, now, accent }) => {
@@ -107,9 +110,10 @@ export const WindowRow: React.FC<Props> = ({ quota, options, now, accent }) => {
     );
   }
 
+  // Keep the value between 0 and 100 so the bar never overflows.
   const used = Math.min(100, Math.max(0, quota.usedPercent ?? 0));
-  const remaining = options.displayMode !== 'used';
-  const shown = remaining ? 100 - used : used;
+  const showRemaining = options.displayMode !== 'used';
+  const shown = showRemaining ? 100 - used : used;
   const percentage = Math.round(shown * 10) / 10;
   const color = barColor(used, options, theme, accent);
 
@@ -123,7 +127,7 @@ export const WindowRow: React.FC<Props> = ({ quota, options, now, accent }) => {
         <span>{quota.title}</span>
         <span className={styles.value}>
           %{percentage.toLocaleString('tr-TR')}{' '}
-          <span className={styles.valueSuffix}>{remaining ? 'kaldı' : 'kullanıldı'}</span>
+          <span className={styles.valueSuffix}>{showRemaining ? 'kaldı' : 'kullanıldı'}</span>
         </span>
       </div>
       <Tooltip content={rateTooltip(quota, expired)}>
@@ -133,7 +137,7 @@ export const WindowRow: React.FC<Props> = ({ quota, options, now, accent }) => {
           aria-valuenow={percentage}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label={`${quota.title} ${remaining ? 'kalan' : 'kullanılan'} kota`}
+          aria-label={`${quota.title} ${showRemaining ? 'kalan' : 'kullanılan'} kota`}
         >
           <div className={styles.fill} style={{ width: `${shown}%`, background: color }} />
         </div>

@@ -17,6 +17,14 @@ function parseWindow(bucket) {
   };
 }
 
+/** "Gemini Models" → "gemini-models" */
+function slugify(name) {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
 function parseGroup({ name, description, buckets }) {
   const windows = (buckets ?? []).map(parseWindow);
   // A missing bucket alone tells us nothing about the account's plan.
@@ -27,7 +35,7 @@ function parseGroup({ name, description, buckets }) {
   }
 
   return {
-    id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    id: slugify(name),
     name,
     description: typeof description === 'string' ? description : null,
     windows,

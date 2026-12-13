@@ -1,5 +1,11 @@
 const HOUR = 3600 * 1000;
-const round = (value) => (value === null ? null : Math.round(value * 10) / 10);
+/** Round to one decimal place, keeping null. */
+function round(value) {
+  if (value === null) {
+    return null;
+  }
+  return Math.round(value * 10) / 10;
+}
 
 function recentRatePerHour(previous, used, windowMs, nowMs) {
   // Readings are oldest first. Look back one fifth of the window (1 h for a 5 h quota).
@@ -45,7 +51,10 @@ export function forecastWindow(window, previous = [], now = new Date()) {
   const msToReset = resetMs - nowMs;
   const elapsedHours = (windowMs - msToReset) / HOUR;
   const used = window.usedPercent;
-  const averageRate = elapsedHours > 0 ? used / elapsedHours : null;
+  let averageRate = null;
+  if (elapsedHours > 0) {
+    averageRate = used / elapsedHours;
+  }
   const recentRate = recentRatePerHour(previous, used, windowMs, nowMs);
 
   let basis = 'none';
@@ -56,7 +65,9 @@ export function forecastWindow(window, previous = [], now = new Date()) {
   }
 
   const remaining = Math.max(0, 100 - used);
-  const exhaustsAt = exhaustionBeforeReset(remaining, recentRate ?? averageRate, nowMs, resetMs);
+  // The recent pace is closer to how the user works right now; the window average is the fallback.
+  const rate = recentRate ?? averageRate;
+  const exhaustsAt = exhaustionBeforeReset(remaining, rate, nowMs, resetMs);
   return {
     elapsedHours: round(elapsedHours),
     hoursToReset: round(msToReset / HOUR),

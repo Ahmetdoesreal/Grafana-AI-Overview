@@ -24,16 +24,29 @@ function toWindow({ usedPercent, windowDurationMins: windowMinutes, resetsAt }) 
 }
 
 function parseWindows({ primary, secondary }) {
-  const reported = [primary, secondary].filter(Boolean).map(toWindow);
-  // Only infer a missing plan window if every reported duration was identifiable.
-  const availability = reported.length > 0 && reported.every(Boolean) ? 'not_in_plan' : 'unknown';
-  const windows = new Map();
-  for (const id of Object.values(WINDOW_IDS)) {
-    windows.set(id, { id, availability });
+  const reported = [];
+  for (const limit of [primary, secondary]) {
+    if (limit) {
+      reported.push(toWindow(limit));
+    }
   }
 
+  // toWindow returns null for a duration it cannot identify. If every reported window was identified,
+  // a standard window that is missing is not in the plan. Otherwise we cannot tell.
+  const allIdentified = reported.length > 0 && reported.every((window) => window !== null);
+  const missingAvailability = allIdentified ? 'not_in_plan' : 'unknown';
+
+  // Start with both standard windows, then fill in what Codex reported.
+  const windows = new Map();
+  for (const id of Object.values(WINDOW_IDS)) {
+    windows.set(id, { id, availability: missingAvailability });
+  }
   for (const window of reported) {
-    if (!window || windows.get(window.id)?.availability === 'ok') {
+    if (window === null) {
+      continue;
+    }
+    // If both limits have the same duration, keep the first one.
+    if (windows.get(window.id)?.availability === 'ok') {
       continue;
     }
     windows.set(window.id, window);

@@ -8,8 +8,9 @@ function isLocalHost(hostname) {
   if (hostname === 'localhost' || hostname === '[::1]') {
     return true;
   }
-  const host = hostname.replace(/^\[|\]$/g, '');
+  const host = hostname.replace(/^\[|\]$/g, ''); // URL keeps IPv6 addresses in brackets
   if (isIP(host) === 6) {
+    // IPv6 unique local addresses (fc00::/7) are the private-network range.
     return /^f[cd]/i.test(host);
   }
   if (isIP(host) !== 4) {
@@ -65,6 +66,15 @@ export function ollamaConnection(input = {}, defaults) {
   return { url: url.origin, model };
 }
 
+/** Ollama lists "qwen2.5" as "qwen2.5:latest". A name with a tag ("qwen2.5:3b", "user/model:tag") stays the same. */
+function withDefaultTag(model) {
+  const nameWithoutNamespace = model.split('/').at(-1);
+  if (nameWithoutNamespace.includes(':')) {
+    return model;
+  }
+  return `${model}:latest`;
+}
+
 /** Check the installed model list without loading weights or generating a reply. */
 export async function testOllama({ url, model }) {
   let body;
@@ -80,9 +90,9 @@ export async function testOllama({ url, model }) {
   if (!Array.isArray(body?.models)) {
     throw new Error('Ollama API geçerli bir model listesi döndürmedi.');
   }
-  const taggedModel = model.split('/').at(-1).includes(':') ? model : `${model}:latest`;
-  const names = new Set([model, taggedModel]);
-  if (!body.models.some((item) => names.has(item?.model) || names.has(item?.name))) {
+  const names = new Set([model, withDefaultTag(model)]);
+  const installed = body.models.some((item) => names.has(item?.model) || names.has(item?.name));
+  if (!installed) {
     throw httpError(404, `${model} bu Ollama sunucusunda yüklü değil.`);
   }
   return { status: 'ok', url, model };

@@ -53,7 +53,9 @@ export function windowTitle(id: string, label?: string | null): string {
     return 'Haftalık';
   }
   if (id.startsWith('weekly:')) {
-    const model = label?.match(/\(([^)]+)\)/)?.[1] ?? id.slice('weekly:'.length);
+    // Prefer the model name as the CLI wrote it ("Fable"), otherwise the end of the id ("fable").
+    const labelMatch = label ? label.match(/\(([^)]+)\)/) : null;
+    const model = labelMatch ? labelMatch[1] : id.slice('weekly:'.length);
     return `Haftalık · ${model}`;
   }
   return id;
@@ -167,17 +169,33 @@ export function framesToProviders(
   });
 }
 
-/** A cleared multi-select is different from the initial selection. */
+/**
+ * The groups a card shows. `selectedIds` is null until the user picks something on the card.
+ * Antigravity lets the user pick several groups; the other providers show one group at a time.
+ */
 export function visibleGroups(provider: ProviderView, selectedIds: string[] | null, defaultGroup: string): GroupView[] {
   const { groups } = provider;
   const multiple = provider.provider === 'antigravity';
   if (multiple && selectedIds !== null) {
+    // The user's own selection. An empty list (they cleared it) shows no group.
     return groups.filter((group) => selectedIds.includes(group.id));
   }
 
-  const key = multiple ? defaultGroup : selectedIds?.[0];
-  const match = key && groups.find((group) => group.id === key || group.name.toLowerCase() === key.toLowerCase());
-  return match ? [match] : groups.slice(0, 1);
+  // One group: the user's pick, or for Antigravity the panel's default group, otherwise the first group.
+  let wanted: string | undefined;
+  if (multiple) {
+    wanted = defaultGroup;
+  } else if (selectedIds !== null) {
+    wanted = selectedIds[0];
+  }
+  if (wanted) {
+    const key = wanted.toLowerCase();
+    const match = groups.find((group) => group.id === wanted || group.name.toLowerCase() === key);
+    if (match) {
+      return [match];
+    }
+  }
+  return groups.slice(0, 1);
 }
 
 /** What a window shows instead of a bar when it has no value. */

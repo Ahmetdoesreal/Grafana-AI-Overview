@@ -45,9 +45,7 @@ export class ProviderCache {
     this.state.set(name, entry);
 
     if (!entry.inflight && this.isDue(entry, intervalMs)) {
-      entry.inflight = this.refresh(name, provider, entry).finally(() => {
-        entry.inflight = null;
-      });
+      entry.inflight = this.refreshOnce(name, provider, entry);
     }
     if (entry.inflight) {
       await entry.inflight;
@@ -60,8 +58,21 @@ export class ProviderCache {
       return true;
     }
     const ageMs = this.now().getTime() - Date.parse(entry.lastAttemptAt);
-    const waitMs = entry.error ? Math.min(this.errorBackoffMs, intervalMs) : intervalMs;
+    let waitMs = intervalMs;
+    if (entry.error) {
+      // After a failure, retry sooner (but never later than the normal interval).
+      waitMs = Math.min(this.errorBackoffMs, intervalMs);
+    }
     return ageMs >= waitMs;
+  }
+
+  /** One read, shared by every request that arrives while it runs. */
+  async refreshOnce(name, provider, entry) {
+    try {
+      await this.refresh(name, provider, entry);
+    } finally {
+      entry.inflight = null;
+    }
   }
 
   async refresh(name, provider, entry) {

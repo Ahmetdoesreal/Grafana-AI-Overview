@@ -1,7 +1,14 @@
 import { createDataFrame, DataFrame, FieldType } from '@grafana/data';
 import { HistoryMetric, HistoryReading, PROVIDER_LABELS, PROVIDERS, ProviderSnapshot, QuotaGroup } from './types';
 
-const time = (iso?: string | null) => (iso ? Date.parse(iso) : null);
+/** ISO date text → milliseconds, keeping a missing value as null. */
+function time(iso?: string | null): number | null {
+  if (!iso) {
+    return null;
+  }
+  return Date.parse(iso);
+}
+
 const groupLabels: Record<string, string> = {
   'gemini-models': 'Gemini',
   'claude-and-gpt-models': 'Claude/GPT',
@@ -13,16 +20,47 @@ const windowLabels: Record<string, string> = {
   weekly: 'Haftalık',
 };
 
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "5h" → "5 saatlik", "weekly" → "Haftalık", "120m" → "120 dk". */
+function durationLabel(period: string): string {
+  if (windowLabels[period]) {
+    return windowLabels[period];
+  }
+  return period.replace(/^(\d+)m$/, '$1 dk');
+}
+
+/** Legend text, e.g. "Antigravity · Gemini · 5 saatlik" or "Claude · Haftalık (Fable)". */
 function historySeriesLabel({ provider, groupId, windowId }: HistoryReading): string {
   const parts = [PROVIDER_LABELS[provider]];
+  // Claude and Codex have a single group named after the provider; only show real groups.
   if (groupId !== provider) {
     parts.push(groupLabels[groupId] ?? groupId.replaceAll('-', ' '));
   }
 
+  // "weekly:fable" → period "weekly", model "fable".
   const [period, model] = windowId.split(':', 2);
-  const duration = windowLabels[period] ?? period.replace(/^(\d+)m$/, '$1 dk');
-  parts.push(model ? `${duration} (${model.charAt(0).toUpperCase()}${model.slice(1)})` : duration);
+  if (model) {
+    parts.push(`${durationLabel(period)} (${capitalize(model)})`);
+  } else {
+    parts.push(durationLabel(period));
+  }
   return parts.filter(Boolean).join(' · ');
+}
+
+/** Provider order as on the cards, then group and window alphabetically. */
+function compareSeries(a: HistoryReading, b: HistoryReading): number {
+  const byProvider = PROVIDERS.indexOf(a.provider) - PROVIDERS.indexOf(b.provider);
+  if (byProvider !== 0) {
+    return byProvider;
+  }
+  const byGroup = a.groupId.localeCompare(b.groupId);
+  if (byGroup !== 0) {
+    return byGroup;
+  }
+  return a.windowId.localeCompare(b.windowId);
 }
 
 /** True when `group` matches the filter (empty / "all" / "$__all" keep everything). */
@@ -134,13 +172,9 @@ export function historyToFrames(
     series.set(key, values);
   }
 
-  const orderedSeries = [...series.values()].sort(
-    ([a], [b]) =>
-      PROVIDERS.indexOf(a.provider) - PROVIDERS.indexOf(b.provider) ||
-      a.groupId.localeCompare(b.groupId) ||
-      a.windowId.localeCompare(b.windowId)
-  );
-  const remaining = metric === 'remaining';
+  // Every series has at least one sample, and all its samples share provider, group and window.
+  const orderedSeries = [...series.values()].sort((a, b) => compareSeries(a[0], b[0]));
+  const showRemaining = metric === 'remaining';
   return orderedSeries.map((samples) => {
     const { provider, groupId, windowId } = samples[0];
     return createDataFrame({
@@ -149,9 +183,9 @@ export function historyToFrames(
       fields: [
         { name: 'Time', type: FieldType.time, values: samples.map((sample) => Date.parse(sample.fetchedAt)) },
         {
-          name: remaining ? 'remainingPercent' : 'usedPercent',
+          name: showRemaining ? 'remainingPercent' : 'usedPercent',
           type: FieldType.number,
-          values: samples.map(({ usedPercent }) => (remaining ? 100 - usedPercent : usedPercent)),
+          values: samples.map(({ usedPercent }) => (showRemaining ? 100 - usedPercent : usedPercent)),
           labels: { provider, group: groupId, window: windowId },
           config: { unit: 'percent', displayNameFromDS: historySeriesLabel(samples[0]) },
         },

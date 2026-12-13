@@ -114,7 +114,8 @@ export class DataSource extends DataSourceApi<QuotaQuery, QuotaDataSourceOptions
       const requests = queries.map((query) => this.readTarget(query, range, controller.signal));
       const framesByTarget: DataFrame[][] = [];
       const errors: DataQueryError[] = [];
-      let pending = requests.reduce((count, batch) => count + batch.length, 0);
+      // A history query is one request; a current-quota query is one request per provider.
+      let pending = requests.flat().length;
 
       const publish = () => {
         subscriber.next({
@@ -166,10 +167,12 @@ export class DataSource extends DataSourceApi<QuotaQuery, QuotaDataSourceOptions
     if (!expression || expression === 'providers') {
       return PROVIDERS.map((provider) => ({ text: provider, value: provider }));
     }
-    const provider = expression.match(/^groups\((\w+)\)$/)?.[1];
-    if (!provider) {
+    // "groups(antigravity)" → "antigravity"
+    const groupsQuery = expression.match(/^groups\((\w+)\)$/);
+    if (!groupsQuery) {
       throw new Error('Desteklenen değişken sorguları: providers, groups(<provider>)');
     }
+    const provider = groupsQuery[1];
     const body = await this.getJson<UsageResponse>(`/api/usage?provider=${provider}`);
     return body.providers.flatMap(({ groups }) => groups.map((group) => ({ text: group.name, value: group.id })));
   }

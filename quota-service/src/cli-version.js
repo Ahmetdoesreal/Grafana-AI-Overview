@@ -1,15 +1,19 @@
 import { runCommand } from './run.js';
 
+/** "1.5.20" is below "1.5.22". A prerelease such as "1.5.22-beta" is also below "1.5.22". */
 function isBelowMinimum(version, minimum) {
-  const parts = version.split('-')[0].split('.').map(Number);
+  const [numbers, prerelease] = version.split('-');
+  const parts = numbers.split('.').map(Number);
   const required = minimum.split('.').map(Number);
-  for (const [index, part] of parts.entries()) {
-    if (part !== required[index]) {
-      return part < required[index];
+  for (let i = 0; i < required.length; i++) {
+    if (parts[i] < required[i]) {
+      return true;
+    }
+    if (parts[i] > required[i]) {
+      return false;
     }
   }
-  // A prerelease sorts below the stable version with the same numbers.
-  return version.includes('-');
+  return prerelease !== undefined;
 }
 
 /** Check the CLI on the worker's PATH before using it to read quota. */
@@ -24,10 +28,12 @@ export async function checkCli(command, { minimum, run = runCommand } = {}) {
     throw new Error(`${command} sürümü kontrol edilemedi: ${error.message}`, { cause: error });
   }
 
-  const version = output.match(/\bv?(\d+\.\d+\.\d+(?:-[\w.-]+)?)\b/)?.[1];
-  if (!version) {
+  // Finds "0.176.0" in "codex-cli 0.176.0", or "1.5.22-beta.1" in "v1.5.22-beta.1".
+  const versionMatch = output.match(/\bv?(\d+\.\d+\.\d+(?:-[\w.-]+)?)\b/);
+  if (!versionMatch) {
     throw new Error(`${command} --version çıktısından sürüm okunamadı.`);
   }
+  const version = versionMatch[1];
   if (minimum && isBelowMinimum(version, minimum)) {
     throw new Error(`${command} ${version} bu kota komutunu desteklemiyor. ${minimum} veya daha yeni bir sürüm gerekiyor.`);
   }

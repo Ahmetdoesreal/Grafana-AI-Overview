@@ -11,8 +11,19 @@ import { httpError } from './errors.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MINUTE_MS = 60000;
-const minutes = (envName, fallback) => (Number(process.env[envName]) || fallback) * MINUTE_MS;
-const clock = () => new Date().toLocaleTimeString('tr-TR');
+const MAX_HISTORY_HOURS = 24 * 14;
+const AI_PATHS = ['/api/ai/advise', '/api/ai/ollama/test'];
+
+/** An interval set in minutes by an environment variable (e.g. CODEX_REFRESH_MIN=5), in milliseconds. */
+function minutesFromEnv(envName, fallbackMinutes) {
+  const minutes = Number(process.env[envName]) || fallbackMinutes;
+  return minutes * MINUTE_MS;
+}
+
+/** Current time for log lines, e.g. "14:05:09". */
+function clock() {
+  return new Date().toLocaleTimeString('tr-TR');
+}
 
 /** Add a burn-rate forecast to every window of a provider snapshot. */
 export function withForecasts(snapshot, store) {
@@ -85,10 +96,34 @@ async function handleAi(req, res, operation, originAllowed) {
   }
 }
 
+/** The function that answers an AI request, or null when that AI feature is not configured. */
+function aiOperation(pathname, advisor, ollama) {
+  if (pathname === '/api/ai/advise' && advisor) {
+    return (body) => {
+      const backend = body.backend || advisor.defaultBackend;
+      let connection;
+      if (backend === 'ollama' && ollama) {
+        connection = ollamaConnection(body.ollama, ollama);
+      }
+      return advisor.advise(body.prompt, backend, connection);
+    };
+  }
+  if (pathname === '/api/ai/ollama/test' && ollama) {
+    return (body) => testOllama(ollamaConnection(body.ollama, ollama));
+  }
+  return null;
+}
+
 async function handleUsage(res, params, cache, store) {
   const available = cache.names();
   const requested = params.get('provider');
-  const names = requested ? requested.split(',').map((name) => name.trim()).filter(Boolean) : available;
+  let names = available;
+  if (requested) {
+    names = requested
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean);
+  }
   const unknown = names.filter((name) => !available.includes(name));
   if (unknown.length) {
     return sendJson(res, 400, { error: `Bilinmeyen sağlayıcı: ${unknown.join(', ')}`, providers: available });
@@ -115,7 +150,8 @@ async function handleUsage(res, params, cache, store) {
 }
 
 function history(params, store) {
-  const hours = Math.min(Number(params.get('hours')) || 24, 24 * 14);
+  const requestedHours = Number(params.get('hours')) || 24;
+  const hours = Math.min(requestedHours, MAX_HISTORY_HOURS);
   const since = new Date(Date.now() - hours * 60 * MINUTE_MS).toISOString();
   const provider = params.get('provider') || undefined;
   return { since, readings: store.history({ provider, since }) };
@@ -139,23 +175,12 @@ export function createApp({ cache, store, allowedOrigins, advisor, ollama }) {
 
     try {
       const { pathname, searchParams } = new URL(req.url, 'http://localhost');
-      if (pathname === '/api/ai/advise' && advisor) {
-        return await handleAi(
-          req,
-          res,
-          (body) => {
-            const backend = body.backend || advisor.defaultBackend;
-            const connection = backend === 'ollama' && ollama ? ollamaConnection(body.ollama, ollama) : undefined;
-            return advisor.advise(body.prompt, backend, connection);
-          },
-          originAllowed
-        );
-      }
-      if (pathname === '/api/ai/ollama/test' && ollama) {
-        return await handleAi(req, res, (body) => testOllama(ollamaConnection(body.ollama, ollama)), originAllowed);
-      }
-      if (pathname === '/api/ai/advise' || pathname === '/api/ai/ollama/test') {
-        return sendJson(res, 404, { error: 'Yapay zekâ motoru yapılandırılmamış.' });
+      if (AI_PATHS.includes(pathname)) {
+        const operation = aiOperation(pathname, advisor, ollama);
+        if (!operation) {
+          return sendJson(res, 404, { error: 'Yapay zekâ motoru yapılandırılmamış.' });
+        }
+        return await handleAi(req, res, operation, originAllowed);
       }
       if (req.method !== 'GET') {
         return sendJson(res, 405, { error: 'Bu adres yalnızca GET kabul eder.' });
@@ -191,9 +216,9 @@ function main() {
   const cache = new ProviderCache({
     store,
     providers: {
-      claude: { read: () => readInWorker('claude', { cwd: claudeCwd }), ttlMs: minutes('CLAUDE_REFRESH_MIN', 15) },
-      codex: { read: () => readInWorker('codex'), ttlMs: minutes('CODEX_REFRESH_MIN', 5) },
-      antigravity: { read: () => readInWorker('antigravity'), ttlMs: minutes('ANTIGRAVITY_REFRESH_MIN', 10) },
+      claude: { read: () => readInWorker('claude', { cwd: claudeCwd }), ttlMs: minutesFromEnv('CLAUDE_REFRESH_MIN', 15) },
+      codex: { read: () => readInWorker('codex'), ttlMs: minutesFromEnv('CODEX_REFRESH_MIN', 5) },
+      antigravity: { read: () => readInWorker('antigravity'), ttlMs: minutesFromEnv('ANTIGRAVITY_REFRESH_MIN', 10) },
     },
     // One line per CLI run, so it is visible that reads stop when no dashboard is open.
     onRead: (name, ms) => console.log(`[${clock()}] ${name}: kota okundu (${(ms / 1000).toFixed(1)} sn)`),
