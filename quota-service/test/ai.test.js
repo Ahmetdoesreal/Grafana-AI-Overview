@@ -62,6 +62,7 @@ test('askOllama: posts to /api/generate and returns the response text', async ()
   const result = await askOllama('soru', { url: 'http://h:1/', model: 'qwen2.5:3b', fetchImpl });
   assert.equal(sent.url, 'http://h:1/api/generate');
   assert.equal(sent.body.stream, false);
+  assert.equal(sent.body.think, false);
   assert.deepEqual(result, { text: 'Codex yavaşla.', model: 'qwen2.5:3b' });
 });
 
