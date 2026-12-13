@@ -1,0 +1,26 @@
+# Grafana with both plugins built in, plus the data source and dashboard provisioning.
+# Build context: the repository root (see docker-compose.yml).
+
+FROM node:24-bookworm-slim AS plugins
+WORKDIR /build
+COPY sen0415-quota-datasource/package.json sen0415-quota-datasource/package-lock.json sen0415-quota-datasource/
+COPY sen0415-quota-panel/package.json sen0415-quota-panel/package-lock.json sen0415-quota-panel/
+RUN cd sen0415-quota-datasource && npm ci
+RUN cd sen0415-quota-panel && npm ci
+COPY sen0415-quota-datasource sen0415-quota-datasource
+COPY sen0415-quota-panel sen0415-quota-panel
+RUN cd sen0415-quota-datasource && npm run build
+RUN cd sen0415-quota-panel && npm run build
+
+FROM grafana/grafana:12.4.0
+COPY --from=plugins /build/sen0415-quota-datasource/dist /var/lib/grafana/plugins/sen0415-quota-datasource
+COPY --from=plugins /build/sen0415-quota-panel/dist /var/lib/grafana/plugins/sen0415-quota-panel
+COPY sen0415-quota-panel/provisioning/dashboards/default.yaml sen0415-quota-panel/provisioning/dashboards/dashboard.json /etc/grafana/provisioning/dashboards/
+COPY sen0415-quota-datasource/provisioning/datasources/datasources.yml /etc/grafana/provisioning/datasources/quota.yml
+
+# For a local demo only: anyone who can open the page is an admin, with no login.
+ENV GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=sen0415-quota-panel,sen0415-quota-datasource \
+    GF_AUTH_ANONYMOUS_ENABLED=true \
+    GF_AUTH_ANONYMOUS_ORG_ROLE=Admin \
+    GF_AUTH_DISABLE_LOGIN_FORM=true \
+    GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/provisioning/dashboards/dashboard.json

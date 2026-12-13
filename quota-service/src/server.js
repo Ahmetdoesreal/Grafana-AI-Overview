@@ -206,8 +206,10 @@ export function createApp({ cache, store, allowedOrigins, advisor, ollama }) {
   });
 }
 
-function main() {
+export function main() {
   const port = Number(process.env.QUOTA_PORT) || 8787;
+  // Docker sets 0.0.0.0 inside the container and publishes the port only on the host's 127.0.0.1.
+  const host = process.env.QUOTA_HOST || '127.0.0.1';
   const allowedOrigins = (process.env.QUOTA_ALLOWED_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000').split(',');
   const store = new ReadingStore(process.env.QUOTA_DB || join(ROOT, 'data', 'quota.sqlite'));
   const claudeCwd = process.env.CLAUDE_USAGE_CWD || resolve(ROOT, '..');
@@ -238,8 +240,8 @@ function main() {
   });
 
   // Bind to loopback only: the service runs local CLIs with the user's accounts.
-  createApp({ cache, store, allowedOrigins, advisor, ollama }).listen(port, '127.0.0.1', () => {
-    console.log(`quota-service listening on http://127.0.0.1:${port}`);
+  createApp({ cache, store, allowedOrigins, advisor, ollama }).listen(port, host, () => {
+    console.log(`quota-service listening on http://${host}:${port}`);
   });
 }
 

@@ -68,7 +68,8 @@ Identical questions within 2 minutes are answered from a cache, and each backend
 
 | Variable | Default |
 |---|---|
-| `QUOTA_PORT` | `8787` (always bound to 127.0.0.1) |
+| `QUOTA_PORT` | `8787` |
+| `QUOTA_HOST` | `127.0.0.1`. Only the Docker image sets `0.0.0.0`, and publishes the port on the host's 127.0.0.1 only. |
 | `QUOTA_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` (CORS) |
 | `QUOTA_DB` | `data/quota.sqlite` |
 | `CLAUDE_REFRESH_MIN`, `CODEX_REFRESH_MIN`, `ANTIGRAVITY_REFRESH_MIN` | `15`, `5`, `10` |

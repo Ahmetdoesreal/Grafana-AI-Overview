@@ -50,10 +50,11 @@ def read_screen(fd, output, pattern=None, timeout=25):
 def read_usage(fd):
     prompt = bytearray()
     if not read_screen(fd, prompt, r"❯|shift\+tab"):
-        print("ERROR: Claude Code did not reach its prompt", file=sys.stderr)
+        print("HATA: Claude Code komut satırına ulaşamadı.", file=sys.stderr)
         return 2
-    if re.search(r"Select login method|Choose the text style", clean(prompt)):
-        print("ERROR: Claude Code is not logged in", file=sys.stderr)
+    # First start shows a login or theme picker; a signed-out session says "Not logged in" under the prompt.
+    if re.search(r"Select login method|Choose the text style|Not\s+logged\s+in", clean(prompt)):
+        print("HATA: Claude Code'a giriş yapılmamış. `claude auth login` ile giriş yapın.", file=sys.stderr)
         return 3
 
     time.sleep(1.0)
@@ -62,7 +63,7 @@ def read_usage(fd):
     os.write(fd, b"\r")
     usage = bytearray()
     if not read_screen(fd, usage, "Current week"):
-        print("ERROR: /usage screen did not show quota", file=sys.stderr)
+        print("HATA: /usage ekranında kota görünmedi.", file=sys.stderr)
         return 4
 
     # Let the "Refreshing usage…" pass finish redrawing.

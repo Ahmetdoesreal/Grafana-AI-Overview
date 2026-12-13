@@ -76,7 +76,8 @@ flowchart LR
 | [`sen0415-quota-datasource/`](sen0415-quota-datasource/) | Data source eklentisi: servisi okur, sonucu tabloya ya da zaman serisine çevirir |
 | [`quota-service/`](quota-service/) | CLI'ları çalıştıran yerel servis ([ayrıntılı README](quota-service/README.md)) |
 | [`teslim/`](teslim/) | Ekran görüntüleri, demo videosu ve senaryosu |
-| [`start.sh`](start.sh) | Eklentileri derleyip Grafana'yı ve servisi tek komutla başlatır |
+| [`start.sh`](start.sh) | Eklentileri derleyip Grafana'yı ve servisi tek komutla başlatır (Linux, macOS) |
+| [`docker-compose.yml`](docker-compose.yml) | Her şeyi Docker'da çalıştırır (Windows dahil); bkz. [Docker ile çalıştırma](#docker-ile-çalıştırma-windows-macos-linux) |
 
 **Neden tarayıcıdan doğrudan erişim?** Grafana Docker içinde çalışır. Servis ise kullanıcının hesaplarıyla CLI
 çalıştırdığı için yalnızca bilgisayarın `127.0.0.1` adresini dinler. Grafana'nın veri proxy'si container içinden bu
@@ -115,6 +116,52 @@ otomatik kurulur (provisioning).
 
 - Kota servisini durdurmak: `Ctrl+C`
 - Grafana'yı durdurmak: `docker compose -f sen0415-quota-panel/docker-compose.yaml stop`
+
+### Docker ile çalıştırma (Windows, macOS, Linux)
+
+Bilgisayarda yalnızca Docker gerekir. Windows'ta WSL 2 altyapılı [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)
+kullanın. Node.js, Python ve üç CLI imajın içinde gelir. CLI girişleri container'da yapılır ve bilgisayardaki
+girişlerinizden ayrı tutulur.
+
+**1. Başlatın.** İlk derleme birkaç dakika sürer:
+
+```bash
+git clone https://github.com/Ahmetdoesreal/Grafana-AI-Overview.git
+cd Grafana-AI-Overview
+docker compose up -d --build
+```
+
+**2. CLI'lara bir kez giriş yapın.** Her komut bir bağlantı verir; bağlantıyı tarayıcıda açıp hesabınızla giriş yapın.
+
+```bash
+docker compose exec quota-service claude auth login
+```
+
+```bash
+docker compose exec quota-service codex login --device-auth
+```
+
+```bash
+docker compose exec quota-service agy login --no-browser
+```
+
+Claude ve Antigravity, tarayıcıda gösterilen kodu terminale yapıştırmanızı ister. Codex ise terminalde bir kod
+gösterir; o kodu tarayıcıdaki sayfaya girersiniz. Girişler `cli-logins` volume'unda saklanır, container yeniden
+başlasa da kalır.
+
+**3. Panoyu açın:** [localhost:3000/d/ai-kota-monitoru](http://localhost:3000/d/ai-kota-monitoru). Kartlar bir
+sonraki yenilemede dolar.
+
+- Durdurmak: `docker compose down`. Girişler ve ölçüm geçmişi volume'larda kalır.
+- Girişler ve geçmiş dahil her şeyi silmek: `docker compose down -v`
+- Servis kayıtları: `docker compose logs -f quota-service`
+- Ollama varsayılan olarak bilgisayardaki `http://host.docker.internal:11434` adresinden okunur. Başka bir model için
+  `OLLAMA_MODEL=qwen2.5:7b docker compose up -d` gibi başlatın. Linux'ta Ollama yalnızca `127.0.0.1`'i dinliyorsa
+  container ona ulaşamaz; Ollama'yı `OLLAMA_HOST=0.0.0.0` ile başlatın.
+- Bu kurulum ile `start.sh` ya da `sen0415-quota-panel/docker-compose.yaml` aynı anda çalışmaz; hepsi 3000 ve 8787
+  portlarını kullanır.
+- Grafana girişsiz açılır ve herkese yönetici yetkisi verir. Bu yüzden iki port da yalnızca bilgisayarın kendisinden
+  (`127.0.0.1`) erişilebilir.
 
 ### Elle kurulum
 
@@ -217,6 +264,9 @@ Talep etmediklerimiz: WebSocket (5), Superset (5). YouTube (1): demo videosu yü
 - **Küçük yerel model zayıf.** `qwen2.5:3b` ile denemede yanıt 41 sn sürdü ve tarihleri yanlış yazdı. Codex aynı soruya
   yaklaşık 5 sn'de doğru yanıt verdi.
 - **Geçmiş seyrek.** Ölçümler yalnızca pano açıkken alınır.
+- **Windows'ta yalnızca Docker ile.** Claude okuyucusu Python'un Unix'e özgü `pty` modülünü kullandığı için kota
+  servisi Windows'ta doğrudan çalışmaz; `start.sh` de bir Bash betiğidir. Windows'ta
+  [Docker ile çalıştırma](#docker-ile-çalıştırma-windows-macos-linux) yolunu kullanın. Servis imajı yaklaşık 2 GB'tır.
 - **Geçmiş sorgusunda grup filtresi kimlikle çalışır.** Kayıtlarda yalnızca grup kimliği tutulduğu için geçmiş
   sorgusunda `gemini-models` çalışır, `Gemini Models` çalışmaz. Güncel kota sorgusunda ikisi de çalışır.
 

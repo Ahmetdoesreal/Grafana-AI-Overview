@@ -1,0 +1,35 @@
+# Whole project in Docker (Linux, macOS, Windows with Docker Desktop):
+#   docker compose up -d --build
+# then sign in to the three CLIs once (README → "Docker ile çalıştırma").
+name: grafana-ai-kota
+services:
+  grafana:
+    build:
+      context: .
+      dockerfile: Dockerfile.grafana
+    ports:
+      - '127.0.0.1:3000:3000'
+    restart: unless-stopped
+
+  quota-service:
+    build: ./quota-service
+    # The browser calls the service directly, so it is published on the host, but only on 127.0.0.1.
+    ports:
+      - '127.0.0.1:8787:8787'
+    environment:
+      AI_BACKEND: ${AI_BACKEND:-codex}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - cli-logins:/home/node
+      - quota-history:/app/data
+    init: true
+    restart: unless-stopped
+
+volumes:
+  # CLI sign-ins and settings (~/.claude, ~/.codex, ~/.gemini ...). Delete it to sign out everywhere.
+  cli-logins:
+  # SQLite history of quota readings.
+  quota-history:
