@@ -15,10 +15,12 @@ Görseller örnek kota verileriyle alınmıştır. Tam çözünürlükte açmak 
 
 [![Kalan kota geçmişi ve sağlayıcı lejantı](teslim/ekran-goruntusu-kalan-kota.png)](teslim/ekran-goruntusu-kalan-kota.png?raw=true)
 
+**Demo videosu:** [teslim/demo-video.mp4](teslim/demo-video.mp4) (1 dk 38 sn, 1080p, altyazılı). Videoda kota kartları,
+panel ve sorgu ayarları, kalan kota geçmişi, Codex'in **Yorumla** yanıtı ve Ollama bağlantı testi gösteriliyor.
+
 **İçindekiler:** [Özellikler](#özellikler) · [Mimari](#mimari) · [Gereksinimler](#gereksinimler) ·
 [Kurulum](#kurulum-ve-çalıştırma) · [Ayarlar](#ayarlar) · [Testler](#testler) ·
-[Bonus](#bonus-olarak-talep-ettiklerimiz) · [Sınırlamalar](#bilinen-sınırlamalar) · [Bakım notları](#bakım-notları) ·
-[Teslim](#teslim-cats)
+[Bonus](#bonus-olarak-talep-ettiklerimiz) · [Sınırlamalar](#bilinen-sınırlamalar) · [Bakım notları](#bakım-notları)
 
 ## Özellikler
 
@@ -75,7 +77,7 @@ flowchart LR
 | [`sen0415-quota-panel/`](sen0415-quota-panel/) | Panel eklentisi: kartlar, panel seçenekleri, Yorumla kutusu, hazır pano (`provisioning/`) |
 | [`sen0415-quota-datasource/`](sen0415-quota-datasource/) | Data source eklentisi: servisi okur, sonucu tabloya ya da zaman serisine çevirir |
 | [`quota-service/`](quota-service/) | CLI'ları çalıştıran yerel servis ([ayrıntılı README](quota-service/README.md)) |
-| [`teslim/`](teslim/) | Ekran görüntüleri, demo videosu ve senaryosu |
+| [`teslim/`](teslim/) | Ekran görüntüleri ve demo videosu |
 | [`start.sh`](start.sh) | Eklentileri derleyip Grafana'yı ve servisi tek komutla başlatır (Linux, macOS) |
 | [`docker-compose.yml`](docker-compose.yml) | Her şeyi Docker'da çalıştırır (Windows dahil); bkz. [Docker ile çalıştırma](#docker-ile-çalıştırma-windows-macos-linux) |
 
@@ -252,7 +254,7 @@ eklentide de `npm run typecheck` ve `npm run lint` temiz geçer. Playwright e2e 
 | **Test (1)** | 55 birim testi (servis, panel, data source) |
 | **Good code** | Bağımlılıksız servis; ayrıştırma, tahmin ve dönüşümler test edilebilir saf fonksiyonlar; [bakım notları](#bakım-notları) |
 
-Talep etmediklerimiz: WebSocket (5), Superset (5). YouTube (1): demo videosu yüklenirse bağlantısı buraya eklenecek.
+Talep etmediklerimiz: WebSocket (5), Superset (5), YouTube (1).
 
 ## Bilinen sınırlamalar
 
@@ -324,13 +326,3 @@ kopyanın yanında diğerinin yerini söyleyen bir yorum vardır.
    `providerVisuals` (logo ve renk) ve `src/img/` altına logo.
 6. Birden çok model grubu seçilebilecekse Antigravity'ye özel kontrolleri genişletin: `model.ts` → `visibleGroups`,
    `ProviderCard.tsx` → `multiple`, `ai.ts` → `showGroup`.
-
-## Teslim (CATS)
-
-- [x] Eklenti klasörleri (kaynak kod, `plugin.json`, build script'leri): `sen0415-quota-panel/`, `sen0415-quota-datasource/`
-- [x] Kota servisi ve başlatma betiği: `quota-service/`, `start.sh`
-- [x] Adlarımızın göründüğü ekran görüntüsü: `teslim/`
-- [x] GitHub bağlantısı
-- [x] 1–2 dakikalık demo videosu: [teslim/demo-video.mp4](teslim/demo-video.mp4) (altyazılı, sessiz; anlatım metni
-  [teslim/demo-senaryosu.md](teslim/demo-senaryosu.md))
-- [ ] **İki grup üyesi de** aynı dosyaları ayrı ayrı yükleyecek ve grup üyelerini belirtecek.
