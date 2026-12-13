@@ -39,10 +39,15 @@ After a failure the last good reading is kept (`status: "stale"`) and the CLI is
 - `GET /api/history?hours=24[&provider=...]` — stored readings.
 - `POST /api/ai/advise` `{"prompt": "...", "backend": "codex" | "ollama"}` — AI comment on the quota
   (see below). Only from an allowed Origin (or no Origin), JSON body only.
-- `POST /api/ai/task` accepts a text `prompt`, an optional `backend` (`codex` or `ollama`), and optional
+- `POST /api/ai/task` accepts a text `prompt`, an optional `backend`, and optional
   `verification` such as `{"arrayField":"oneriler","itemCount":3}`. The response includes the model's `text`,
   `durationMs`, and `verification` with `validJson` and `itemCountMatches` (or `null` when verification is off).
   Task requests use the same origin and content type checks as advice.
+- `POST /api/tasks` starts a panel task and returns its record immediately (`202`). It accepts the same prompt
+  and verification fields, with `codex`, `ollama`, `claude`, or `antigravity` as the backend.
+- `GET /api/tasks` lists the latest 50 task records, with active tasks first, and the available backend names.
+- `POST /api/tasks/events` accepts a local client update with `backend`, `sessionId`, and `type`. Optional fields
+  include `turnId`, `occurredAt` (epoch milliseconds), `title`, and `stage`. Browsers use the other task endpoints.
 
 ### Forecast
 
@@ -63,6 +68,41 @@ forecast) and posts it here; the service adds the instructions and asks:
 
 Identical advice questions within 2 minutes are answered from a cache. Each backend handles one active model
 request at a time across advice and tasks.
+
+### Task models
+
+- **Codex** uses the existing `codex` login and quota. **Ollama** uses the configured local model.
+- **Claude Code** needs the `claude` command on `PATH` and a logged-in account. Panel requests use print mode
+  with tools disabled and their own temporary working directory.
+- **Antigravity** panel requests use Google's Python SDK with tools disabled. Install `google-antigravity` in a
+  Python virtual environment and pass `GEMINI_API_KEY` to the quota service. Set `ANTIGRAVITY_PYTHON` to the
+  virtual environment interpreter if needed. `ANTIGRAVITY_MODEL` optionally overrides the SDK's default model.
+  SDK requests use the Gemini API quota. The `agy` CLI account still supplies the Antigravity quota card.
+
+Panel tasks continue after you close the dashboard. A service restart marks interrupted panel requests as
+stopped. Responses and validation results remain in the task list.
+
+### Track client sessions
+
+Run the corresponding command from the repository root to generate configuration with the local hook script path.
+Merge the printed JSON into the project configuration listed below. If the file already has hooks for an event,
+append the generated entries to that event's array.
+
+| Client | Generate configuration | Project file |
+|---|---|---|
+| Codex | `node quota-service/src/task-hooks.js config codex` | `.codex/hooks.json` |
+| Claude Code | `node quota-service/src/task-hooks.js config claude` | `.claude/settings.local.json` |
+| Antigravity App, IDE or CLI | `node quota-service/src/task-hooks.js config antigravity` | `.agents/hooks.json` |
+
+Load the updated project in the client. Codex asks you to review and trust the project hook definitions through
+`/hooks`. Use a recent Claude Code release for interrupt events. The hook command needs Node on the client's `PATH`
+and uses `QUOTA_PORT` when set. It forwards the provider, session or turn ID, event time, and a short stage label.
+Prompts, assistant responses, tool arguments, and transcript paths from client sessions stay in the client.
+When a client emits a completion event, the panel marks its response as ready. Verification results are available
+for panel tasks with JSON checks enabled.
+
+[Codex hooks](https://learn.chatgpt.com/docs/hooks) · [Claude Code hooks](https://code.claude.com/docs/en/hooks) ·
+[Antigravity hooks](https://antigravity.google/docs/hooks/) · [Antigravity SDK](https://antigravity.google/docs/sdk/quickstart/)
 
 ## Configuration (environment variables)
 

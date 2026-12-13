@@ -34,9 +34,11 @@ Görseller örnek kota verileriyle alınmıştır. Tam çözünürlükte açmak 
 - **Yorumla (AI):** Panel, Grafana'dan aldığı veriden soruyu kendi kodunda hazırlar ve modele sorar. Varsayılan model
   **Codex**: kota monitörü, tavsiyeyi izlediği kotalardan birine sorar ve bunu yaparken o kotadan biraz harcar.
   Panel ayarından yerel bir **Ollama** modeline geçilebilir.
-- **Prompt yaz:** Panodan Codex veya yerel Ollama'ya bir metin görevi gönderir. Panel görev durumunu,
-  yanıtı ve süreyi gösterir. İsteğe bağlı JSON doğrulaması, yanıtın geçerli JSON olup olmadığını ve seçilen liste
-  alanında beklenen sayıda öğe bulunup bulunmadığını kontrol eder.
+- **Prompt yaz:** Panodan Codex, Claude Code, Antigravity SDK veya yerel Ollama'ya metin görevi gönderir.
+  Farklı modeller aynı anda çalışabilir. **Görevler** listesi durumu, son adımı, yanıtı ve süreyi gösterir.
+  Yanıtı açtığınızda isteğe bağlı JSON doğrulamasının sonucunu da görebilirsiniz.
+- **İstemci takibi:** Codex, Claude Code ve Antigravity oturumları, proje için etkinleştirilen bağlayıcılarla
+  **Görevler** listesine durum bildirimleri gönderebilir. [İstemci kurulumu](quota-service/README.md#track-client-sessions).
 - **Geçmiş:** Her ölçüm SQLite'a kaydedilir. İkinci panel kalan kotayı çizer. %100 tam kotadır ve kullanım arttıkça
   çizgi aşağı iner. Lejant, sağlayıcı ve model grubunu pencere süresiyle birlikte gösterir. Kesikli çizgiler
   5 saatlik, düz çizgiler haftalık kotaları temsil eder.
@@ -151,12 +153,16 @@ gelen ilk pano sorgusunda CLI'ı çalıştırır.
 1. Panelde **Prompt yaz** bölümünü açın ve modeli seçin.
 2. `Bir Grafana panelini daha okunur hâle getirmek için üç kısa öneri yaz.` promptunu yazın.
 3. **JSON çıktısını doğrula** seçeneğini açın. `oneriler` liste alanını ve `3` öğe sayısını kullanın.
-4. **Promptu gönder** düğmesine basın. Yanıtla birlikte süre ve sağlanan koşul sayısı görünür.
+4. **Promptu gönder** düğmesine basın. İş sürerken farklı bir model seçip ikinci bir prompt gönderebilirsiniz.
+5. **Görevler** listesinde **Yanıt hazır** durumundaki satırı açın. Yanıtla birlikte süre ve sağlanan koşul sayısı görünür.
+
+Görevler SQLite'a kaydedilir ve pano yeniden açıldığında da görünür. Her model aynı anda bir istek işler.
+Panelden Antigravity'ye görev göndermek için [SDK ve Gemini API anahtarı](quota-service/README.md#task-models) gerekir.
 
 ## Testler
 
 ```bash
-cd quota-service && npm test                 # 34 test: CLI kontrolü, ayrıştırıcılar, tahmin, önbellek, HTTP, AI
+cd quota-service && npm test                 # 38 test: CLI, tahmin, önbellek, HTTP, yapay zekâ ve görev takibi
 cd sen0415-quota-panel && npm run test:ci     # 15 test: veri modeli, AI sorusu, görev formu
 cd sen0415-quota-datasource && npm run test:ci  # 8 test: DataFrame dönüşümleri ve bağımsız yenileme
 ```
@@ -179,7 +185,7 @@ Her iki eklentide `npm run typecheck` ve `npm run lint` temiz geçer. Playwright
 | **AI** | Panel, Grafana verisinden bir kota yorumu istiyor. Tükenme tahmini açıklanabilir bir formülle hesaplanıyor. Kullanıcı ayrıca Codex veya Ollama'ya görev gönderip yanıt süresini ve JSON doğrulama sonucunu görebiliyor. |
 | **GitHub (1)** | https://github.com/Ahmetdoesreal/Grafana-AI-Overview |
 | **Documentation (1)** | Bu README ve [servis README'si](quota-service/README.md) |
-| **Test (1)** | 57 otomatik test (servis, panel, data source) |
+| **Test (1)** | 61 otomatik test (servis, panel, data source) |
 | **Good code** | Bağımlılıksız servis; ayrıştırma, tahmin ve dönüşümler test edilebilir saf fonksiyonlar |
 
 Talep etmediklerimiz: WebSocket (5), Superset (5). YouTube (1): demo videosu yüklenirse bağlantısı buraya eklenecek.

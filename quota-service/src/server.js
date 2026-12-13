@@ -6,6 +6,8 @@ import { ReadingStore } from './store.js';
 import { forecastWindow } from './forecast.js';
 import { readInWorker } from './provider-worker.js';
 import { Advisor, askCodex, askOllama } from './ai.js';
+import { TaskTracker } from './tasks.js';
+import { askAntigravityTask, askClaudeTask } from './task-models.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MINUTE_MS = 60000;
@@ -60,6 +62,17 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+async function readObjectRequest(req) {
+  if (!req.headers['content-type']?.startsWith('application/json')) {
+    throw Object.assign(new Error('Content-Type must be application/json'), { status: 415 });
+  }
+  const body = await readJsonBody(req);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw Object.assign(new Error('Body must be a JSON object'), { status: 400 });
+  }
+  return body;
+}
+
 async function handleAiRequest(req, res, advisor, originAllowed, isTask) {
   if (req.method !== 'POST') {
     return sendJson(res, 405, { error: 'Use POST' });
@@ -71,14 +84,8 @@ async function handleAiRequest(req, res, advisor, originAllowed, isTask) {
   if (!originAllowed) {
     return sendJson(res, 403, { error: 'Origin not allowed' });
   }
-  if (!req.headers['content-type']?.startsWith('application/json')) {
-    return sendJson(res, 415, { error: 'Content-Type must be application/json' });
-  }
   try {
-    const body = await readJsonBody(req);
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return sendJson(res, 400, { error: 'Body must be a JSON object' });
-    }
+    const body = await readObjectRequest(req);
     if (body.backend !== undefined && typeof body.backend !== 'string') {
       return sendJson(res, 400, { error: 'backend must be a string' });
     }
@@ -87,6 +94,24 @@ async function handleAiRequest(req, res, advisor, originAllowed, isTask) {
   } catch (err) {
     return sendJson(res, err.status ?? 502, { error: err.message });
   }
+}
+
+async function handleTasks(req, res, tasks, originAllowed, isEvent) {
+  if (!tasks) {
+    return sendJson(res, 404, { error: 'Görev takibi yapılandırılmadı.' });
+  }
+  // The loopback-only event endpoint accepts updates from local client hooks, not browsers.
+  if (!originAllowed || (isEvent && req.headers.origin)) {
+    return sendJson(res, 403, { error: 'Origin not allowed' });
+  }
+  if (!isEvent && req.method === 'GET') {
+    return sendJson(res, 200, tasks.list());
+  }
+  if (req.method !== 'POST') {
+    return sendJson(res, 405, { error: 'Method not allowed' });
+  }
+  const body = await readObjectRequest(req);
+  return isEvent ? sendJson(res, 200, tasks.recordEvent(body)) : sendJson(res, 202, tasks.start(body));
 }
 
 async function handleUsage(res, params, cache, store) {
@@ -125,7 +150,7 @@ function history(params, store) {
   return { since, readings: store.history({ provider, since }) };
 }
 
-export function createApp({ cache, store, allowedOrigins, advisor }) {
+export function createApp({ cache, store, allowedOrigins, advisor, tasks }) {
   return http.createServer(async (req, res) => {
     const origin = req.headers.origin;
     const originAllowed = !origin || allowedOrigins.includes(origin);
@@ -146,6 +171,9 @@ export function createApp({ cache, store, allowedOrigins, advisor }) {
       if (pathname === '/api/ai/advise' || pathname === '/api/ai/task') {
         return await handleAiRequest(req, res, advisor, originAllowed, pathname === '/api/ai/task');
       }
+      if (pathname === '/api/tasks' || pathname === '/api/tasks/events') {
+        return await handleTasks(req, res, tasks, originAllowed, pathname === '/api/tasks/events');
+      }
       if (req.method !== 'GET') {
         return sendJson(res, 405, { error: 'Method not allowed' });
       }
@@ -165,7 +193,7 @@ export function createApp({ cache, store, allowedOrigins, advisor }) {
           return sendJson(res, 404, { error: 'Not found' });
       }
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendJson(res, err.status ?? 500, { error: err.message });
     }
   });
 }
@@ -192,16 +220,24 @@ function main() {
     url: process.env.OLLAMA_URL || 'http://127.0.0.1:11434',
     model: process.env.OLLAMA_MODEL || 'qwen2.5:3b',
   };
+  const backends = {
+    codex: (prompt) => askCodex(prompt),
+    ollama: (prompt) => askOllama(prompt, ollama),
+  };
   const advisor = new Advisor({
     defaultBackend: process.env.AI_BACKEND || 'codex',
-    backends: {
-      codex: (prompt) => askCodex(prompt),
-      ollama: (prompt) => askOllama(prompt, ollama),
+    backends,
+    taskBackends: {
+      ...backends,
+      claude: (prompt) => askClaudeTask(prompt),
+      antigravity: (prompt) => askAntigravityTask(prompt),
     },
   });
+  const tasks = new TaskTracker({ db: store.db, advisor });
 
   // Bind to loopback only: the service runs local CLIs with the user's accounts.
-  createApp({ cache, store, allowedOrigins, advisor }).listen(port, '127.0.0.1', () => {
+  createApp({ cache, store, allowedOrigins, advisor, tasks }).listen(port, '127.0.0.1', () => {
+    tasks.recover();
     console.log(`quota-service listening on http://127.0.0.1:${port}`);
   });
 }

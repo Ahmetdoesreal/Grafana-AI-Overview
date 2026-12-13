@@ -142,8 +142,9 @@ function verifyTaskAnswer(text, { arrayField, itemCount }) {
  * Advice and task requests share one active request per backend. Advice also uses a short cache.
  */
 export class Advisor {
-  constructor({ backends, defaultBackend, cacheMs = 120000, now = () => Date.now() }) {
+  constructor({ backends, taskBackends = backends, defaultBackend, cacheMs = 120000, now = () => Date.now() }) {
     this.backends = backends; // { name: (prompt) => Promise<{text, model}> }
+    this.taskBackends = taskBackends;
     this.defaultBackend = defaultBackend;
     this.cacheMs = cacheMs;
     this.now = now;
@@ -155,6 +156,14 @@ export class Advisor {
     return Object.keys(this.backends);
   }
 
+  taskNames() {
+    return Object.keys(this.taskBackends);
+  }
+
+  isBusy(backend) {
+    return this.busyBackends.has(backend);
+  }
+
   async advise(panelText, backend = this.defaultBackend) {
     validatePrompt(panelText);
     const key = `${backend}\n${panelText}`;
@@ -162,28 +171,44 @@ export class Advisor {
     if (cached && this.now() - cached.at < this.cacheMs) {
       return { ...cached.result, cached: true };
     }
-    const answer = await this.#run(backend, wrapPrompt(panelText));
+    const answer = await this.#run(backend, this.#getBackend(this.backends, backend), wrapPrompt(panelText));
     const result = { ...answer, cached: false };
     this.cache.set(key, { at: Date.parse(answer.createdAt), result });
     return result;
   }
 
-  async runTask({ prompt, verification: requestedVerification, backend = this.defaultBackend }) {
+  prepareTask({ prompt, verification: requestedVerification, backend = this.defaultBackend }) {
     validatePrompt(prompt);
     const verification = normalizeVerification(requestedVerification);
-    const answer = await this.#run(backend, wrapTaskPrompt(prompt.trim(), verification));
-    return { ...answer, verification: verification ? verifyTaskAnswer(answer.text, verification) : null };
+    const ask = this.#getBackend(this.taskBackends, backend);
+    const text = prompt.trim();
+    return {
+      backend,
+      prompt: text,
+      run: async () => {
+        const answer = await this.#run(backend, ask, wrapTaskPrompt(text, verification));
+        return { ...answer, verification: verification ? verifyTaskAnswer(answer.text, verification) : null };
+      },
+    };
   }
 
-  async #run(backend, prompt) {
+  async runTask(request) {
+    return this.prepareTask(request).run();
+  }
+
+  #getBackend(backends, backend) {
     if (typeof backend !== 'string') {
       throw Object.assign(new Error('backend must be a string'), { status: 400 });
     }
-    if (!Object.hasOwn(this.backends, backend) || !this.backends[backend]) {
-      const message = `Unknown AI backend: ${backend}. Available: ${this.names().join(', ')}`;
+    if (!Object.hasOwn(backends, backend) || typeof backends[backend] !== 'function') {
+      const message = `Unknown AI backend: ${backend}. Available: ${Object.keys(backends).join(', ')}`;
       throw Object.assign(new Error(message), { status: 400 });
     }
-    if (this.busyBackends.has(backend)) {
+    return backends[backend];
+  }
+
+  async #run(backend, ask, prompt) {
+    if (this.isBusy(backend)) {
       const message = `${backend} is already answering a question; try again in a moment`;
       throw Object.assign(new Error(message), { status: 429 });
     }
@@ -191,7 +216,6 @@ export class Advisor {
     const started = this.now();
     this.busyBackends.add(backend);
     try {
-      const ask = this.backends[backend];
       const { text, model } = await ask(prompt);
       const finished = this.now();
       return {
