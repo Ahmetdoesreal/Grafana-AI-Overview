@@ -44,16 +44,30 @@ Görseller örnek kota verileriyle alınmıştır. Tam çözünürlükte açmak 
 
 ## Mimari
 
-```
- Grafana (Docker, :3000)                          Bilgisayar (127.0.0.1)
-┌───────────────────────────────┐   fetch     ┌──────────────────────────────────────────┐
-│ sen0415-quota-panel (kartlar) │──(Yorumla)─▶│ quota-service (:8787, Node)               │
-│            ▲                  │             │  ├─ claude: Claude Code /usage (PTY)       │
-│            │ DataFrame        │             │  ├─ codex: codex app-server rateLimits     │
-│ sen0415-quota-datasource      │──REST/CORS─▶│  ├─ antigravity: agy usage --json          │
-└───────────────────────────────┘             │  ├─ SQLite (ölçüm geçmişi) + tahmin        │
-                                              │  └─ AI: codex exec / Ollama                │
-                                              └──────────────────────────────────────────┘
+```mermaid
+flowchart LR
+    subgraph grafana["Grafana (Docker, :3000)"]
+        datasource["sen0415-quota-datasource"]
+        panel["sen0415-quota-panel<br/>(kartlar)"]
+    end
+
+    subgraph host["Bilgisayar (127.0.0.1)"]
+        service["quota-service<br/>(:8787, Node)"]
+        claude["claude<br/>Claude Code /usage (PTY)"]
+        codex["codex<br/>codex app-server rateLimits"]
+        agy["antigravity<br/>agy usage --json"]
+        db[("SQLite<br/>ölçüm geçmişi + tahmin")]
+        ai["AI<br/>codex exec / Ollama"]
+    end
+
+    datasource -- "REST / CORS" --> service
+    datasource -- "DataFrame" --> panel
+    panel -- "Yorumla (fetch)" --> service
+    service --> claude
+    service --> codex
+    service --> agy
+    service --> db
+    service --> ai
 ```
 
 | Klasör | İçerik |
