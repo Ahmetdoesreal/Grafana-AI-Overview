@@ -123,7 +123,8 @@ otomatik kurulur (provisioning).
 
 Bilgisayarda yalnızca Docker gerekir. Windows'ta WSL 2 altyapılı [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)
 kullanın. Node.js, Python ve üç CLI imajın içinde gelir. CLI girişleri container'da yapılır ve bilgisayardaki
-girişlerinizden ayrı tutulur.
+girişlerinizden ayrı tutulur. Windows 11'de WSL 2 (Ubuntu 22.04.5) üzerinde hem Docker ile hem de WSL içinde
+`start.sh` ile denendi.
 
 **1. Başlatın.** İlk derleme birkaç dakika sürer:
 
@@ -266,9 +267,10 @@ Talep etmediklerimiz: WebSocket (5), Superset (5), YouTube (1).
 - **Küçük yerel model zayıf.** `qwen2.5:3b` ile denemede yanıt 41 sn sürdü ve tarihleri yanlış yazdı. Codex aynı soruya
   yaklaşık 5 sn'de doğru yanıt verdi.
 - **Geçmiş seyrek.** Ölçümler yalnızca pano açıkken alınır.
-- **Windows'ta yalnızca Docker ile.** Claude okuyucusu Python'un Unix'e özgü `pty` modülünü kullandığı için kota
-  servisi Windows'ta doğrudan çalışmaz; `start.sh` de bir Bash betiğidir. Windows'ta
-  [Docker ile çalıştırma](#docker-ile-çalıştırma-windows-macos-linux) yolunu kullanın. Servis imajı yaklaşık 2 GB'tır.
+- **Windows'ta WSL 2 ya da Docker ile.** Claude okuyucusu Python'un Unix'e özgü `pty` modülünü kullandığı için kota
+  servisi Windows'ta doğrudan (PowerShell'de) çalışmaz; `start.sh` de bir Bash betiğidir. Windows'ta
+  [Docker ile çalıştırma](#docker-ile-çalıştırma-windows-macos-linux) yolunu ya da WSL 2 içinde `start.sh`'i kullanın.
+  Servis imajı yaklaşık 2 GB'tır.
 - **Geçmiş sorgusunda grup filtresi kimlikle çalışır.** Kayıtlarda yalnızca grup kimliği tutulduğu için geçmiş
   sorgusunda `gemini-models` çalışır, `Gemini Models` çalışmaz. Güncel kota sorgusunda ikisi de çalışır.
 
