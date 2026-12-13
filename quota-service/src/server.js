@@ -6,6 +6,7 @@ import { ReadingStore } from './store.js';
 import { forecastWindow } from './forecast.js';
 import { readInWorker } from './provider-worker.js';
 import { Advisor, askCodex, askOllama } from './ai.js';
+import { ollamaConnection, testOllama } from './ollama.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MINUTE_MS = 60000;
@@ -60,14 +61,11 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-async function handleAdvice(req, res, advisor, originAllowed) {
+async function handleAi(req, res, operation, originAllowed) {
   if (req.method !== 'POST') {
     return sendJson(res, 405, { error: 'Use POST' });
   }
-  if (!advisor) {
-    return sendJson(res, 404, { error: 'AI advice is not configured' });
-  }
-  // Answers spend quota. Accept Grafana's preflighted JSON requests and local tools without Origin.
+  // Accept Grafana's preflighted JSON requests and local tools without Origin.
   if (!originAllowed) {
     return sendJson(res, 403, { error: 'Origin not allowed' });
   }
@@ -76,7 +74,10 @@ async function handleAdvice(req, res, advisor, originAllowed) {
   }
   try {
     const body = await readJsonBody(req);
-    const result = await advisor.advise(body.prompt, body.backend || undefined);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return sendJson(res, 400, { error: 'Body must be a JSON object' });
+    }
+    const result = await operation(body);
     return sendJson(res, 200, result);
   } catch (err) {
     return sendJson(res, err.status ?? 502, { error: err.message });
@@ -119,7 +120,7 @@ function history(params, store) {
   return { since, readings: store.history({ provider, since }) };
 }
 
-export function createApp({ cache, store, allowedOrigins, advisor }) {
+export function createApp({ cache, store, allowedOrigins, advisor, ollama }) {
   return http.createServer(async (req, res) => {
     const origin = req.headers.origin;
     const originAllowed = !origin || allowedOrigins.includes(origin);
@@ -137,8 +138,23 @@ export function createApp({ cache, store, allowedOrigins, advisor }) {
 
     try {
       const { pathname, searchParams } = new URL(req.url, 'http://localhost');
-      if (pathname === '/api/ai/advise') {
-        return await handleAdvice(req, res, advisor, originAllowed);
+      if (pathname === '/api/ai/advise' && advisor) {
+        return await handleAi(
+          req,
+          res,
+          (body) => {
+            const backend = body.backend || advisor.defaultBackend;
+            const connection = backend === 'ollama' && ollama ? ollamaConnection(body.ollama, ollama) : undefined;
+            return advisor.advise(body.prompt, backend, connection);
+          },
+          originAllowed
+        );
+      }
+      if (pathname === '/api/ai/ollama/test' && ollama) {
+        return await handleAi(req, res, (body) => testOllama(ollamaConnection(body.ollama, ollama)), originAllowed);
+      }
+      if (pathname === '/api/ai/advise' || pathname === '/api/ai/ollama/test') {
+        return sendJson(res, 404, { error: 'AI backend is not configured' });
       }
       if (req.method !== 'GET') {
         return sendJson(res, 405, { error: 'Method not allowed' });
@@ -190,12 +206,12 @@ function main() {
     defaultBackend: process.env.AI_BACKEND || 'codex',
     backends: {
       codex: (prompt) => askCodex(prompt),
-      ollama: (prompt) => askOllama(prompt, ollama),
+      ollama: askOllama,
     },
   });
 
   // Bind to loopback only: the service runs local CLIs with the user's accounts.
-  createApp({ cache, store, allowedOrigins, advisor }).listen(port, '127.0.0.1', () => {
+  createApp({ cache, store, allowedOrigins, advisor, ollama }).listen(port, '127.0.0.1', () => {
     console.log(`quota-service listening on http://127.0.0.1:${port}`);
   });
 }

@@ -69,6 +69,7 @@ export async function askOllama(prompt, options = {}) {
   try {
     res = await fetchImpl(`${url.replace(/\/+$/, '')}/api/generate`, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, prompt, stream: false, options: { temperature: 0.7 } }),
       signal: AbortSignal.timeout(timeoutMs),
@@ -115,7 +116,7 @@ export class Advisor {
     return Object.keys(this.backends);
   }
 
-  async advise(panelText, backend = this.defaultBackend) {
+  async advise(panelText, backend = this.defaultBackend, connection) {
     validatePrompt(panelText);
     const ask = this.backends[backend];
     if (!Object.hasOwn(this.backends, backend) || !ask) {
@@ -123,7 +124,7 @@ export class Advisor {
       throw Object.assign(new Error(message), { status: 400 });
     }
 
-    const key = `${backend}\n${panelText}`;
+    const key = JSON.stringify([backend, connection?.url, connection?.model, panelText]);
     const cached = this.cache.get(key);
     if (cached && this.now() - cached.at < this.cacheMs) {
       return { ...cached.result, cached: true };
@@ -136,7 +137,7 @@ export class Advisor {
     const started = this.now();
     this.busyBackends.add(backend);
     try {
-      const { text, model } = await ask(wrapPrompt(panelText));
+      const { text, model } = await ask(wrapPrompt(panelText), connection);
       const finished = this.now();
       const result = {
         backend,

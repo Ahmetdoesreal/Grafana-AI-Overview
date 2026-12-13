@@ -139,6 +139,12 @@ Geliştirme sırasında `npm run dev` kodu izleyip yeniden derler. `plugin.json`
 | Data source değişken sorgusu | `providers`, `groups(antigravity)` |
 | Servis ortam değişkenleri | Port, yenileme aralıkları, `AI_BACKEND`, `OLLAMA_URL`, `OLLAMA_MODEL` ([liste](quota-service/README.md#configuration-environment-variables)) |
 
+Ollama için **Connections → Data sources → AI Kota Servisi → Ollama bağlantı ayarları** bölümünde API adresini ve model
+etiketini (ör. `qwen3.5:9b-mtp-nvfp4`) yazın. **Ollama bağlantısını test et** düğmesi modeli yüklemeden sunucudaki model
+listesini kontrol eder. Başarılıysa **Save & test** ile ayarları kaydedin ve panelde **AI motoru → Ollama (yerel)** seçin.
+Kota servisi VMware'de çalışıyorsa adres olarak VM'den erişilebilen Mac IP'sini kullanın. Alanlar boşsa servisin
+`OLLAMA_URL` ve `OLLAMA_MODEL` ayarları kullanılır. Özel ana makine adları için `OLLAMA_URL` kullanın.
+
 Yenileme aralığını değiştirmek için **AI kota durumu → Edit → Queries → Güncel kota** altında ilgili sağlayıcının
 kaydırıcısını **1–60 dakika** arasında ayarlayın. Pano kaydedilince seçim de saklanır. Servis, süre dolduktan sonra
 gelen ilk pano sorgusunda CLI'ı çalıştırır.

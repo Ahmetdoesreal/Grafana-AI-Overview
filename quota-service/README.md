@@ -56,6 +56,11 @@ forecast) and posts it here; the service adds the instructions and asks:
 - **codex** (default): `codex exec` in a read-only sandbox, in an empty temporary folder, nothing saved
   (`--ephemeral`). It spends a little of the Codex quota the panel is showing.
 - **ollama**: a local model through Ollama's `/api/generate`; spends no quota.
+  The data source settings can send optional `ollama.url` and `ollama.model` overrides. Use a local IP address
+  or the configured `OLLAMA_URL`. Blank fields inherit the respective service defaults.
+
+`POST /api/ai/ollama/test` accepts the same `{ "ollama": { "url": "...", "model": "..." } }` settings.
+It checks `/api/tags` for the model without running it and returns the effective URL and model on success.
 
 Identical questions within 2 minutes are answered from a cache, and each backend answers one question at a time.
 

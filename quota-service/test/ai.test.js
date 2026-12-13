@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import { once } from 'node:events';
 import { Advisor, askOllama, wrapPrompt, MAX_PROMPT_CHARS } from '../src/ai.js';
 import { ProviderCache } from '../src/cache.js';
 import { createApp } from '../src/server.js';
@@ -90,4 +92,61 @@ test('http: /api/ai/advise checks origin and content type, then answers', async 
   } finally {
     server.close();
   }
+});
+
+test('http: Ollama settings test model availability and also apply when generating advice', async (t) => {
+  const downloaded = 'qwen3.5:9b-mtp-nvfp4';
+  const requestedModels = [];
+  const localOllama = http
+    .createServer(async (req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      if (req.method === 'GET' && req.url === '/api/tags') {
+        return res.end(JSON.stringify({ models: [{ name: downloaded }, { name: 'demo:latest' }] }));
+      }
+      if (req.method === 'POST' && req.url === '/api/generate') {
+        const chunks = [];
+        for await (const chunk of req) {
+          chunks.push(chunk);
+        }
+        const { model } = JSON.parse(Buffer.concat(chunks));
+        requestedModels.push(model);
+        return res.end(JSON.stringify({ model, response: 'Kota yorumu.' }));
+      }
+      res.writeHead(404).end();
+    })
+    .listen(0, '127.0.0.1');
+  t.after(() => localOllama.close());
+  await once(localOllama, 'listening');
+
+  const url = `http://127.0.0.1:${localOllama.address().port}`;
+  const origin = 'http://localhost:3000';
+  const advisor = new Advisor({ defaultBackend: 'ollama', backends: { ollama: askOllama } });
+  const app = createApp({ allowedOrigins: [origin], advisor, ollama: { url, model: 'demo' } }).listen(0, '127.0.0.1');
+  t.after(() => app.close());
+  await once(app, 'listening');
+
+  const post = (path, body, sender = origin) =>
+    fetch(`http://127.0.0.1:${app.address().port}/api/ai/${path}`, {
+      method: 'POST',
+      headers: { Origin: sender, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  const testPath = 'ollama/test';
+  const success = await post(testPath, { ollama: { url: `${url}/`, model: downloaded } });
+  assert.equal(success.status, 200);
+  assert.deepEqual(await success.json(), { status: 'ok', url, model: downloaded });
+  assert.equal((await post(testPath, {})).status, 200);
+  assert.equal((await post(testPath, { ollama: { model: 'missing:1' } })).status, 404);
+  assert.equal((await post(testPath, { ollama: { url: 'http://example.org' } })).status, 400);
+  assert.equal((await post(testPath, {}, 'https://outside.example')).status, 403);
+  assert.deepEqual(requestedModels, []);
+
+  const advice = await post('advise', { prompt: 'veri', ollama: { url, model: downloaded } });
+  assert.equal(advice.status, 200);
+  assert.equal((await advice.json()).model, downloaded);
+  const differentModel = await post('advise', { prompt: 'veri', ollama: { model: 'demo' } });
+  assert.equal(differentModel.status, 200);
+  assert.equal((await differentModel.json()).model, 'demo');
+  assert.deepEqual(requestedModels, [downloaded, 'demo']);
 });

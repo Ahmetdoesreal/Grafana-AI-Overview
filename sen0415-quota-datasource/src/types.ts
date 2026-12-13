@@ -35,6 +35,7 @@ export const DEFAULT_SERVICE_URL = 'http://127.0.0.1:8787';
 export interface QuotaDataSourceOptions extends DataSourceJsonData {
   /** Address of the local quota-service; the browser calls it directly. */
   serviceUrl?: string;
+  ollama?: { url?: string; model?: string };
 }
 
 // ---- quota-service API (see quota-service/README.md) ----

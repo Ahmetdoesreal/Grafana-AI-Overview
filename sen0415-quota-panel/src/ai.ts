@@ -1,6 +1,7 @@
 import { formatClock, formatDuration, formatResetStatus, ProviderView, WindowView, windowMessage } from './model';
 
 export type AiBackend = 'codex' | 'ollama';
+export type OllamaConnection = { url?: string; model?: string };
 
 export const AI_BACKEND_LABELS: Record<AiBackend, string> = {
   codex: 'Codex',
@@ -79,13 +80,18 @@ export function buildAdvicePrompt(providers: ProviderView[], now: number): strin
 }
 
 /** POST the question to the quota-service, which hands it to Codex or Ollama. */
-export async function requestAdvice(serviceUrl: string, prompt: string, backend: AiBackend): Promise<AdviceResult> {
+export async function requestAdvice(
+  serviceUrl: string,
+  prompt: string,
+  backend: AiBackend,
+  ollama?: OllamaConnection
+): Promise<AdviceResult> {
   let response: Response;
   try {
     response = await fetch(`${serviceUrl.replace(/\/+$/, '')}/api/ai/advise`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, backend }),
+      body: JSON.stringify({ prompt, backend, ollama: backend === 'ollama' ? ollama : undefined }),
     });
   } catch {
     throw new Error(`Kota servisine ulaşılamadı (${serviceUrl})`);

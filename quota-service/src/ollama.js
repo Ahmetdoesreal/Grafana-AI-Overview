@@ -1,0 +1,84 @@
+import { isIP } from 'node:net';
+
+function isLocalHost(hostname) {
+  if (hostname === 'localhost' || hostname === '[::1]') {
+    return true;
+  }
+  const host = hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host) === 6) {
+    return /^f[cd]/i.test(host);
+  }
+  if (isIP(host) !== 4) {
+    return false;
+  }
+  const [first, second] = host.split('.').map(Number);
+  return (
+    first === 127 ||
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168)
+  );
+}
+
+function connectionField(value, maxLength, label) {
+  if (value === undefined) {
+    return '';
+  }
+  if (typeof value !== 'string' || value.length > maxLength) {
+    throw Object.assign(new Error(`Geçersiz ${label}.`), { status: 400 });
+  }
+  return value.trim();
+}
+
+/** Keep request overrides on the local network. The operator can configure other hosts in OLLAMA_URL. */
+export function ollamaConnection(input = {}, defaults) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw Object.assign(new Error('Geçersiz Ollama bağlantı ayarı.'), { status: 400 });
+  }
+  const override = connectionField(input.url, 2048, 'Ollama API adresi').replace(/\/+$/, '');
+  const model = connectionField(input.model, 200, 'Ollama model adı') || defaults.model;
+  const configuredUrl = defaults.url.replace(/\/+$/, '');
+  if (!override || override === configuredUrl) {
+    return { url: configuredUrl, model };
+  }
+
+  const url = URL.parse(override);
+  if (
+    !url ||
+    !['http:', 'https:'].includes(url.protocol) ||
+    !isLocalHost(url.hostname) ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  ) {
+    const message =
+      'Ollama için yerel bir HTTP(S) adresi girin (ör. http://192.168.1.10:11434). Diğer adresler için OLLAMA_URL kullanın.';
+    throw Object.assign(new Error(message), { status: 400 });
+  }
+  return { url: url.origin, model };
+}
+
+/** Check the installed model list without loading weights or generating a reply. */
+export async function testOllama({ url, model }) {
+  let body;
+  try {
+    const res = await fetch(`${url}/api/tags`, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    body = await res.json();
+  } catch (error) {
+    throw new Error(`Ollama API'ye ulaşılamadı (${url}). ${error.message}`, { cause: error });
+  }
+  if (!Array.isArray(body?.models)) {
+    throw new Error('Ollama API geçerli bir model listesi döndürmedi.');
+  }
+  const taggedModel = model.split('/').at(-1).includes(':') ? model : `${model}:latest`;
+  const names = new Set([model, taggedModel]);
+  if (!body.models.some((item) => names.has(item?.model) || names.has(item?.name))) {
+    throw Object.assign(new Error(`${model} bu Ollama sunucusunda yüklü değil.`), { status: 404 });
+  }
+  return { status: 'ok', url, model };
+}

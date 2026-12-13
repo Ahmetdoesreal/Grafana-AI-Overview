@@ -8,6 +8,7 @@ import { framesToProviders } from '../model';
 import { ProviderCard } from './ProviderCard';
 import { DeveloperCredit } from './DeveloperCredit';
 import { AiAdvice } from './AiAdvice';
+import type { OllamaConnection } from '../ai';
 
 const DEFAULT_SERVICE_URL = 'http://127.0.0.1:8787';
 
@@ -46,7 +47,8 @@ export const QuotaPanel: React.FC<PanelProps<QuotaOptions>> = ({ data, options, 
   // Ask the same quota-service the panel's data source reads, so the address is configured once.
   const datasource = data.request?.targets?.[0]?.datasource;
   const settings = datasource ? getDataSourceSrv().getInstanceSettings(datasource) : undefined;
-  const serviceUrl = (settings?.jsonData as { serviceUrl?: string } | undefined)?.serviceUrl || DEFAULT_SERVICE_URL;
+  const connection = settings?.jsonData as { serviceUrl?: string; ollama?: OllamaConnection } | undefined;
+  const serviceUrl = connection?.serviceUrl || DEFAULT_SERVICE_URL;
 
   // Re-render every 30 s so countdowns move; this never triggers a query.
   const [now, setNow] = useState(() => Date.now());
@@ -70,7 +72,13 @@ export const QuotaPanel: React.FC<PanelProps<QuotaOptions>> = ({ data, options, 
         </div>
       )}
       {hasQuotaTable && options.showAiAdvice && (
-        <AiAdvice providers={providers} backend={options.aiBackend ?? 'codex'} serviceUrl={serviceUrl} now={now} />
+        <AiAdvice
+          providers={providers}
+          backend={options.aiBackend ?? 'codex'}
+          serviceUrl={serviceUrl}
+          ollama={connection?.ollama}
+          now={now}
+        />
       )}
       <DeveloperCredit />
     </div>

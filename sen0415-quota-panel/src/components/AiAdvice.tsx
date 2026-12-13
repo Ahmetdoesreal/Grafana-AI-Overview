@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { css } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { Button, useStyles2 } from '@grafana/ui';
-import { AdviceResult, AI_BACKEND_LABELS, AiBackend, buildAdvicePrompt, requestAdvice } from '../ai';
+import { AdviceResult, AI_BACKEND_LABELS, AiBackend, buildAdvicePrompt, OllamaConnection, requestAdvice } from '../ai';
 import { formatClock, ProviderView } from '../model';
 
 interface Props {
   providers: ProviderView[];
   backend: AiBackend;
   serviceUrl: string;
+  ollama?: OllamaConnection;
   now: number;
 }
 
@@ -52,7 +53,7 @@ function adviceDetails(result: AdviceResult, now: number): string {
   return parts.join(' · ');
 }
 
-export const AiAdvice: React.FC<Props> = ({ providers, backend, serviceUrl, now }) => {
+export const AiAdvice: React.FC<Props> = ({ providers, backend, serviceUrl, ollama, now }) => {
   const styles = useStyles2(getStyles);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AdviceResult | null>(null);
@@ -64,7 +65,7 @@ export const AiAdvice: React.FC<Props> = ({ providers, backend, serviceUrl, now 
     setError(null);
     try {
       const prompt = buildAdvicePrompt(providers, Date.now());
-      const advice = await requestAdvice(serviceUrl, prompt, backend);
+      const advice = await requestAdvice(serviceUrl, prompt, backend, ollama);
       setResult(advice);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
