@@ -85,6 +85,17 @@ butonu, Codex seçiliyse Codex kotasından harcar.
 ```bash
 git clone https://github.com/Ahmetdoesreal/Grafana-AI-Overview.git
 cd Grafana-AI-Overview
+./start.sh
+```
+
+`start.sh` Node 24'ü seçer, eklentileri derler ve Grafana ile kota servisini başlatır. Pano
+[localhost:3000/d/ai-kota-monitoru](http://localhost:3000/d/ai-kota-monitoru) adresinde açılır.
+`Ctrl+C` kota servisini durdurur. Grafana'yı durdurmak için
+`docker compose -f sen0415-quota-panel/docker-compose.yaml stop` komutunu kullanın.
+
+### Elle kurulum
+
+```bash
 nvm install          # .nvmrc dosyasındaki Node 24'ü kurar
 nvm use              # yeni terminallerde proje klasöründen çalıştır
 ```
